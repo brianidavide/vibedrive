@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# vibedrive-open — tiny helper installed on the PC by setup-host.sh (~/.local/share/vibedrive/).
-# Used by the "vibedrive" menu icon and by the plug-in notification.
+# vibedrive-open — tiny helper installed on the PC by setup-host.sh (~/.local/share/vibedrive/),
+# also linked as the "vibedrive" terminal command (~/.local/bin/vibedrive), the menu icon and the plug-in notification.
 #
-#   vibedrive-open            open a terminal, unlock + mount VIBE if needed, start the launcher
+#   vibedrive                 unlock + mount VIBE if needed, start the launcher (opens a terminal if needed)
+#   vibedrive claude          …and start that AI CLI directly
+#   (inside VIBE/projects/<name> it opens that project)
 #   vibedrive-open --notify   show "Disk connected — start vibedrive?" (started by udev/systemd)
 set -uo pipefail
 SELF=$(readlink -f "$0")
@@ -38,15 +40,13 @@ case "${1:-}" in
           "$(m "Disco vibedrive collegato" "vibedrive disk connected")" "$(m "Vuoi avviare vibedrive?" "Start vibedrive?")" 2>/dev/null)
     [[ $R == start ]] && systemd-run --user --collect --quiet "$SELF"
     exit 0 ;;
-  --in-terminal) ;;
-  "")
-    if [[ -t 0 && -t 1 ]]; then exec "$SELF" --in-terminal; fi
-    open_terminal "$SELF" --in-terminal ;;
-  *) echo "Usage: vibedrive-open [--notify]"; exit 2 ;;
+  --in-terminal) shift ;;
+  -h|--help) sed -n '2,9p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) if [[ ! -t 0 || ! -t 1 ]]; then export VIBEDRIVE_OWN_TERM=1; open_terminal "$SELF" --in-terminal "$@"; fi ;;
 esac
 
 # ── running inside a terminal ──
-pause() { echo; read -rp "$(m "Premi Invio per chiudere… " "Press Enter to close… ")" _; exit "${1:-1}"; }
+pause() { [[ ${VIBEDRIVE_OWN_TERM:-} == 1 ]] || exit "${1:-1}"; echo; read -rp "$(m "Premi Invio per chiudere… " "Press Enter to close… ")" _; exit "${1:-1}"; }
 
 LUKS=$(find_luks)
 [[ -n $LUKS ]] || { echo "❌ $(m "Il disco non è collegato (non trovo la partizione VIBE)." "The disk is not connected (VIBE partition not found).")"; pause; }
@@ -69,5 +69,5 @@ if [[ -z $MNT ]]; then
 fi
 
 LAUNCHER="$MNT/▶ vibedrive"
-if [[ -x $LAUNCHER ]]; then cd "$MNT" && exec "$LAUNCHER"
+if [[ -x $LAUNCHER ]]; then exec "$LAUNCHER" "$@"   # keep the current folder: inside projects/<name> it opens that project
 else echo "ℹ️  $(m "VIBE è aperta in $MNT, ma il launcher non è ancora installato." "VIBE is open at $MNT, but the launcher is not installed yet.")"; pause 0; fi

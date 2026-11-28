@@ -3,6 +3,9 @@
 #
 #   "./▶ vibedrive"              normal start
 #   "./▶ vibedrive" --no-update  skip all update checks (e.g. slow or metered connection)
+#   "./▶ vibedrive" claude       start that AI CLI directly
+# Started from a terminal inside projects/<name>, it opens that project. After setup-host.sh the
+# same thing is available anywhere as the "vibedrive" command.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -10,9 +13,10 @@ SELF="$ROOT/$(basename "$0")"
 . "$ROOT/vibedrive/lib/common.sh" || { echo "vibedrive/lib/common.sh missing"; read -r; exit 1; }
 
 # Always run inside a terminal (double-click from a file manager has none)
-if [[ ! -t 0 || ! -t 1 ]]; then open_terminal "$SELF" "$@"; fi
+if [[ ! -t 0 || ! -t 1 ]]; then export VIBEDRIVE_OWN_TERM=1; open_terminal "$SELF" "$@"; fi
 
-NO_UPDATE=0; for a in "$@"; do [[ $a == --no-update ]] && NO_UPDATE=1; done
+NO_UPDATE=0; WANT_CLI=""
+for a in "$@"; do case $a in --no-update) NO_UPDATE=1 ;; -*) ;; *) WANT_CLI=$a ;; esac; done
 [[ $EUID -ne 0 ]] || die "$(m "Non avviarlo come root." "Don't run it as root.")"
 
 REPO="brianidavide/vibedrive"
@@ -129,12 +133,17 @@ if [[ -n ${DATA_LABEL:-} ]]; then
   else row "ℹ️ " "$DATA_LABEL" "$(m "non montata: il container parte senza /data" "not mounted: starting without /data")"; fi
 fi
 
+# ─────────────── project of the current folder (started from a terminal inside projects/<name>) ───────────────
+PROJ=""; HERE=$(pwd -P 2>/dev/null)
+case "$HERE/" in "$ROOT/projects/"?*) PROJ="/workspace/${HERE#"$ROOT/projects/"}" ;; esac
+[[ -n $PROJ ]] && row "📁" "$(m "Progetto" "Project")" "${PROJ#/workspace/}"
+
 # ─────────────── 6. start (or join) the container ───────────────
 NAME="vibedrive"
 MENU=/opt/vibedrive/container/menu.sh
 # advanced/diagnostics: VIBEDRIVE_CMD="..." runs that command in the container instead of the menu
 RUNCMD=(bash "$MENU"); [[ -n ${VIBEDRIVE_CMD:-} ]] && RUNCMD=(bash -lc ". /opt/vibedrive/container/env.sh; $VIBEDRIVE_CMD")
-ENVV=(-e "LANG=${LANG:-en_US.UTF-8}" -e "VIBEDRIVE_LANG=$VD_LANG" -e "TERM=${TERM:-xterm-256color}" -e "COLORTERM=${COLORTERM:-}")
+ENVV=(-e "VIBEDRIVE_PROJECT=$PROJ" -e "VIBEDRIVE_CLI=$WANT_CLI" -e "LANG=${LANG:-en_US.UTF-8}" -e "VIBEDRIVE_LANG=$VD_LANG" -e "TERM=${TERM:-xterm-256color}" -e "COLORTERM=${COLORTERM:-}")
 
 if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.State.Running}}') == true ]]; then
   echo; info "$(m "vibedrive è già aperto in un'altra finestra: apro un'altra sessione nello stesso container." "vibedrive is already open in another window: opening another session in the same container.")"
@@ -188,7 +197,7 @@ case $RC in
   21)  # remove vibedrive from this PC
     podman rmi -f $(podman images -q "$IMAGE") >/dev/null 2>&1
     "$ROOT/setup-host.sh" --uninstall-shortcut
-    ok "$(m "Immagine, icona e avviso rimossi da questo PC. Podman resta installato." "Image, icon and notification removed from this PC. Podman stays installed.")" ;;
+    ok "$(m "Immagine, comando, icona e avviso rimossi da questo PC. Podman resta installato." "Image, command, icon and notification removed from this PC. Podman stays installed.")" ;;
 esac
 
 # keep only the current + previous dated images on this PC
@@ -199,4 +208,6 @@ echo
 if ! podman container exists "$NAME"; then
   echo "  $(m "Sessione chiusa. Prima di staccare il disco, espellilo dal file manager (⏏)." "Session closed. Before unplugging the disk, eject it from the file manager (⏏).")"
 fi
-pause_exit 0
+# a terminal we opened ourselves would vanish: let the user read first. In the user's own terminal just return.
+[[ ${VIBEDRIVE_OWN_TERM:-} == 1 ]] && pause_exit 0
+exit 0

@@ -13,17 +13,22 @@ SELECTED="$STATE/selected"          # ids chosen by the user, one per line
 UPDATE_LOG="$STATE/update.log"
 CHANGES="$STATE/last-changes"
 UPDATE_PID=""
+CUR=""                              # project of this session (from the launcher, or picked in the menu)
+[[ -n ${VIBEDRIVE_PROJECT:-} && -d ${VIBEDRIVE_PROJECT} ]] && CUR=$VIBEDRIVE_PROJECT
 
 # ~/.bashrc on the disk: make interactive shells get the vibedrive environment too
 grep -qs 'vibedrive/container/env.sh' "$HOME/.bashrc" || echo '[ -f /opt/vibedrive/container/env.sh ] && . /opt/vibedrive/container/env.sh' >> "$HOME/.bashrc"
 
 # ── catalog ──
-declare -A KIND NAME PKG CMD LOGIN DESC; IDS=()
-while IFS=$'\t' read -r id kind name pkg cmd login dit den; do
+declare -A KIND NAME PKG CMD LOGIN DESC; IDS=(); ALLOW=()
+while IFS=$'\t' read -r id kind name pkg cmd login dit den scripts; do
   [[ -z $id || $id == \#* ]] && continue
   IDS+=("$id"); KIND[$id]=$kind; NAME[$id]=$name; PKG[$id]=$pkg; CMD[$id]=$cmd; LOGIN[$id]=$login
   DESC[$id]=$(m "$dit" "$den")
+  [[ -n $scripts && $scripts != - ]] && ALLOW+=("--allow-scripts=$scripts")
 done < "$VD/container/catalog.tsv"
+# npm ≥ 11 blocks install scripts unless allowed: many CLIs need them to fetch their native binary
+npm_g() { npm install -g --no-fund --no-audit "${ALLOW[@]}" "$@"; }
 
 selected_ids() { [[ -f $SELECTED ]] && grep -v '^\s*$' "$SELECTED"; }
 installed() { command -v "${CMD[$1]}" >/dev/null 2>&1; }
@@ -33,7 +38,8 @@ header() {
   clear
   gum style --border rounded --border-foreground 6 --padding "0 2" \
     "$(gum style --bold '▶ vibedrive')  $(m "dentro il container" "inside the container")" \
-    "$(m "progetti" "projects"): /workspace$( [[ -d /data ]] && echo " · $(m "dati" "data"): /data")"
+    "$(m "progetti" "projects"): /workspace$( [[ -d /data ]] && echo " · $(m "dati" "data"): /data")" \
+    ${CUR:+"$(gum style --foreground 2 "📁 $(m "progetto" "project"): ${CUR#/workspace/}")"}
 }
 
 # ── install / remove ──
@@ -42,7 +48,13 @@ install_ids() {  # install_ids id...
   for id in "$@"; do pk+=("${PKG[$id]}@latest"); done
   (( ${#pk[@]} )) || return 0
   echo; gum style --bold "$(m "Installo" "Installing"): $(for id in "$@"; do printf '%s ' "${NAME[$id]}"; done)"
-  npm install -g --no-fund --no-audit "${pk[@]}"
+  npm_g "${pk[@]}" || return 1
+  local bad=()
+  for id in "$@"; do timeout 30 "${CMD[$id]}" --version >/dev/null 2>&1 </dev/null || bad+=("${NAME[$id]}"); done
+  if (( ${#bad[@]} )); then
+    gum style --foreground 1 "$(m "Installati ma non partono" "Installed but not starting"): ${bad[*]}"; return 1
+  fi
+  gum style --foreground 2 "✓ $(m "Installati e funzionanti" "Installed and working")"
 }
 
 yesno() { gum confirm --no-show-help --affirmative "$(m "Sì" "Yes")" --negative "No" "$@"; }
@@ -90,7 +102,7 @@ change_selection() {  # re-run the choice, install what's new, remove what's gon
 }
 
 install_failed() {
-  echo; gum style --foreground 1 "$(m "L'installazione non è riuscita (controlla la connessione). Riprova da ⚙ Manutenzione → Installa / rimuovi." "Installation failed (check the connection). Try again from ⚙ Maintenance → Install / remove.")"
+  echo; gum style --foreground 1 "$(m "L'installazione non è riuscita (vedi sopra; spesso è la connessione). Riprova da ⚙ Manutenzione → Installa / rimuovi." "Installation failed (see above; often it's the connection). Try again from ⚙ Maintenance → Install / remove.")"
   pause
 }
 
@@ -169,7 +181,7 @@ start_daily_update() {
     snap="$STATE/snapshots/$(date +%F-%H%M%S).json"
     npm ls -g --depth=0 --json > "$snap" 2>/dev/null
     pk=(); for id in $ids; do pk+=("${PKG[$id]}@latest"); done
-    if npm install -g --no-fund --no-audit "${pk[@]}" > "$UPDATE_LOG" 2>&1; then
+    if npm_g "${pk[@]}" > "$UPDATE_LOG" 2>&1; then
       : > "$CHANGES"
       for id in $ids; do
         old=$(jq -r --arg p "${PKG[$id]}" '.dependencies[$p].version // empty' "$snap"); new=$(pkg_version "${PKG[$id]}")
@@ -210,7 +222,7 @@ rollback_clis() {
     v=$(jq -r --arg p "${PKG[$id]}" '.dependencies[$p].version // empty' "$snap")
     [[ -n $v ]] && pk+=("${PKG[$id]}@$v")
   done
-  (( ${#pk[@]} )) && npm install -g --no-fund --no-audit "${pk[@]}"
+  (( ${#pk[@]} )) && npm_g "${pk[@]}"
   date +%F > "$STATE/last-update"   # don't re-update today
   gum style "$(m "Fatto. Domani l'aggiornamento automatico riprenderà normalmente." "Done. Tomorrow the automatic update resumes normally.")"; sleep 2
 }
@@ -290,10 +302,40 @@ pick_project() {  # prints the chosen directory
   esac
 }
 
+run_tool() {  # run_tool id|shell dir
+  local t=$1 dir=$2 t0 rc
+  clear
+  if [[ $t == shell ]]; then
+    gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
+    (cd "$dir" && bash -i); return
+  fi
+  t0=$SECONDS; (cd "$dir" && "${CMD[$t]}"); rc=$?
+  if (( rc != 0 && SECONDS - t0 < 10 )); then
+    echo; gum style --foreground 1 "$(m "${NAME[$t]} si è chiuso subito con un errore (vedi sopra). Prova ⚙ Manutenzione → Aggiorna ora le CLI; se non basta, segnala l'errore." "${NAME[$t]} closed right away with an error (see above). Try ⚙ Maintenance → Update the CLIs now.")"
+    pause
+  fi
+}
+
+resolve_cli() {  # resolve_cli name → id (by id or command name)
+  local id; for id in "${IDS[@]}"; do [[ $1 == "$id" || $1 == "${CMD[$id]}" ]] && { echo "$id"; return; }; done
+}
+
 # ── main ──
 [[ -f $SELECTED ]] || first_run
 start_daily_update
 trap 'finish_update' EXIT
+
+# "vibedrive claude": start that CLI straight away (in the current project, or after picking one)
+if [[ -n ${VIBEDRIVE_CLI:-} ]]; then
+  id=$(resolve_cli "$VIBEDRIVE_CLI")
+  if [[ -n $id ]] && installed "$id"; then
+    [[ -n $CUR ]] || CUR=$(pick_project) || CUR=""
+    [[ -d $CUR ]] && run_tool "$id" "$CUR"
+  else
+    header; gum style --foreground 3 "$(m "\"$VIBEDRIVE_CLI\" non è installato: puoi aggiungerlo da ⚙ Manutenzione → Installa / rimuovi." "\"$VIBEDRIVE_CLI\" is not installed: add it from ⚙ Maintenance → Install / remove.")"
+    pause
+  fi
+fi
 
 while true; do
   header
@@ -304,25 +346,20 @@ while true; do
   done
   (( n_ai )) || opts+=("$(col "+ $(m "Assistente AI" "AI assistant")" 16 "$(m "non ne hai ancora: installane uno" "you have none yet: install one")")|add")
   opts+=("$(col "$(m "Terminale" "Terminal")" 16 "$(m "comandi a mano nel progetto, senza AI" "type commands yourself, no AI")")|shell"
+         ${CUR:+"$(col "⇄ $(m "Altro progetto" "Other project")" 16 "$(m "cambia la cartella su cui lavori" "switch the folder you work on")")|switch"}
          "$(col "⚙ $(m "Manutenzione" "Maintenance")" 16 "$(m "aggiungi/togli assistenti · login · aggiornamenti" "add/remove assistants · logins · updates")")|maint"
          "✕ $(m "Esci" "Exit")|exit")
   choice=$(gum choose --height 15 --no-show-help --label-delimiter "|" \
-    --header "$(m "Cosa vuoi aprire? Dopo scegli il progetto." "What do you want to open? Then you pick the project.")"$'\n'"$(m "↑↓ muoviti · INVIO conferma" "↑↓ move · ENTER confirm")" \
+    --header "$( if [[ -n $CUR ]]; then m "Cosa vuoi aprire in ${CUR#/workspace/}?" "What do you want to open in ${CUR#/workspace/}?"; else m "Cosa vuoi aprire? Dopo scegli il progetto." "What do you want to open? Then you pick the project."; fi)"$'\n'"$(m "↑↓ muoviti · INVIO conferma" "↑↓ move · ENTER confirm")" \
     "${opts[@]}") || choice=exit
   case $choice in
     exit) break ;;
     maint) maintenance; continue ;;
     add) header; change_selection; continue ;;
+    switch) CUR=""; d=$(pick_project) && [[ -d $d ]] && CUR=$d; continue ;;
   esac
-  dir=$(pick_project) || continue
-  [[ -d $dir ]] || continue
-  clear
-  if [[ $choice == shell ]]; then
-    gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
-    (cd "$dir" && bash -i)
-  else
-    (cd "$dir" && "${CMD[$choice]}")
-  fi
+  if [[ -z $CUR ]]; then d=$(pick_project) && [[ -d $d ]] && CUR=$d || continue; fi
+  run_tool "$choice" "$CUR"
 done
 finish_update
 exit 0

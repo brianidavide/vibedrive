@@ -65,13 +65,15 @@ Plug the disk in, open **VIBE** from your file manager (it asks for the password
 ./setup-host.sh --check    # only checks, changes nothing
 ```
 
-It installs Podman and friends with your distro's package manager, sets up rootless containers and the NVIDIA toolkit if needed, and checks GPU, audio and display. Optionally it adds a menu icon and a "disk connected, start vibedrive?" notification. Running it again is safe.
+It installs Podman and friends with your distro's package manager, sets up rootless containers and the NVIDIA toolkit if needed, and checks GPU, audio and display. It also installs the `vibedrive` terminal command (in `~/.local/bin`, no admin rights). Optionally it adds a menu icon and a "disk connected, start vibedrive?" notification. Running it again is safe.
 
 ### 3. Work
 
 Double-click `▶ vibedrive` (your file manager may ask whether to *run* it: say yes). You get a status summary (PC ready? image up to date? launcher up to date? disk space?). If the PC isn't prepared yet, it offers to do it for you.
 
 The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), sets up git and GitHub, and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu. Opening `▶ vibedrive` again while it's running gives you a second session in the same container.
+
+**From a terminal:** `setup-host.sh` also installs a `vibedrive` command on the PC. Type it in any terminal: it unlocks and mounts the disk if needed and starts the container. If you're inside `projects/<name>` on the disk, it opens that project directly; `vibedrive claude` (or `codex`, …) also skips the menu and starts that CLI there.
 
 The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): add a line to add one.
 

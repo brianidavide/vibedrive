@@ -6,7 +6,7 @@
 #   ./setup-host.sh --yes                 prepare this PC without questions
 #   ./setup-host.sh --check               only check, change nothing
 #   ./setup-host.sh --no-shortcut         skip the menu icon and the plug-in notification
-#   ./setup-host.sh --uninstall-shortcut  remove the menu icon and the plug-in notification
+#   ./setup-host.sh --uninstall-shortcut  remove the "vibedrive" command, the menu icon and the plug-in notification
 #
 # Exit codes: 0 = PC ready, 1 = something is missing or failed, 2 = bad usage.
 set -uo pipefail
@@ -26,6 +26,8 @@ UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_FILE="$UNIT_DIR/vibedrive-plugged.service"
 UDEV_RULE="/etc/udev/rules.d/99-vibedrive.rules"
 SRC_HELPER="$SCRIPT_DIR/vibedrive/host/vibedrive-open"
+CMD_LINK="$HOME/.local/bin/vibedrive"
+PATH_MARK="# vibedrive: ~/.local/bin in PATH"
 
 # ─────────────────────────── options ───────────────────────────
 MODE=install; ASSUME_YES=0; SHORTCUT=ask
@@ -95,7 +97,9 @@ have_cmd() { command -v "$1" >/dev/null 2>&1 || [[ -x /usr/sbin/$1 || -x /sbin/$
 
 # ─────────────────────────── uninstall shortcuts ───────────────────────────
 if [[ $MODE == uninstall ]]; then
-  title "$(m "Rimuovo icona e avviso al collegamento" "Removing menu icon and plug-in notification")"
+  title "$(m "Rimuovo comando, icona e avviso al collegamento" "Removing command, menu icon and plug-in notification")"
+  [[ -L $CMD_LINK && $(readlink "$CMD_LINK") == "$HELPER" ]] && rm -f "$CMD_LINK"
+  for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do [[ -f $rc ]] && sed -i "\|$PATH_MARK|d" "$rc"; done
   systemctl --user disable --now vibedrive-plugged.service 2>/dev/null
   rm -f "$DESKTOP_FILE" "$UNIT_FILE" "$HELPER"; rmdir "$HELPER_DIR" 2>/dev/null
   systemctl --user daemon-reload 2>/dev/null
@@ -250,8 +254,33 @@ if [[ -z ${WAYLAND_DISPLAY:-} && -z ${DISPLAY:-} ]]; then
   hint "$(m "Normale se sei in SSH. Dal desktop funziona." "Normal over SSH. From the desktop it works.")"
 fi
 
-# ─────────────────────────── 5. menu icon & plug-in notification ───────────────────────────
-title "5. $(m "Icona nel menu e avviso al collegamento del disco" "Menu icon and plug-in notification")"
+# ─────────────────────────── 5. terminal command ───────────────────────────
+title "5. $(m "Comando \"vibedrive\" nel terminale" "\"vibedrive\" terminal command")"
+cmd_ok() { [[ -L $CMD_LINK && $(readlink "$CMD_LINK") == "$HELPER" ]] && cmp -s "$SRC_HELPER" "$HELPER" 2>/dev/null; }
+if cmd_ok; then ok "$(m "Installato: scrivi vibedrive in un terminale (dentro projects/<nome> apre quel progetto)" "Installed: type vibedrive in a terminal (inside projects/<name> it opens that project)")"
+elif [[ $MODE == check ]]; then warn "$(m "Non installato o vecchio (rilancia senza --check)" "Not installed or outdated (run without --check)")"
+elif [[ ! -f $SRC_HELPER ]]; then warn "vibedrive/host/vibedrive-open $(m "non trovato: salto." "not found: skipping.")"
+elif [[ -e $CMD_LINK || -L $CMD_LINK ]] && [[ $(readlink "$CMD_LINK" 2>/dev/null) != "$HELPER" ]]; then
+  warn "$(m "Esiste già un altro $CMD_LINK: non lo tocco." "Another $CMD_LINK already exists: leaving it alone.")"
+else
+  mkdir -p "$HELPER_DIR" "$(dirname "$CMD_LINK")"
+  install -m 755 "$SRC_HELPER" "$HELPER" && ln -sfn "$HELPER" "$CMD_LINK"
+  if cmd_ok; then ok "$(m "Installato: scrivi vibedrive in un terminale (dentro projects/<nome> apre quel progetto)" "Installed: type vibedrive in a terminal (inside projects/<name> it opens that project)")"
+  else ko "$(m "Installazione del comando non riuscita" "Command install failed")"; fi
+fi
+if [[ $MODE != check ]] && cmd_ok; then
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+         [[ -f $rc ]] && ! grep -qF "$PATH_MARK" "$rc" && \
+           printf '%s\n' "case \":\$PATH:\" in *\":\$HOME/.local/bin:\"*) ;; *) export PATH=\"\$HOME/.local/bin:\$PATH\" ;; esac  $PATH_MARK" >> "$rc"
+       done
+       hint "$(m "Apri un terminale nuovo perché il comando venga trovato." "Open a new terminal so the command is found.")" ;;
+  esac
+fi
+
+# ─────────────────────────── 6. menu icon & plug-in notification ───────────────────────────
+title "6. $(m "Icona nel menu e avviso al collegamento del disco" "Menu icon and plug-in notification")"
 shortcut_installed() { [[ -x $HELPER && -f $DESKTOP_FILE && -f $UNIT_FILE && -f $UDEV_RULE ]]; }
 if shortcut_installed && cmp -s "$SRC_HELPER" "$HELPER" 2>/dev/null; then ok "$(m "Icona e avviso al collegamento installati" "Menu icon and plug-in notification installed")"
 elif shortcut_installed; then
@@ -297,8 +326,8 @@ EOF
   else ko "$(m "Installazione di icona/avviso incompleta" "Icon/notification install incomplete")"; fi
 else info "$(m "Saltato" "Skipped")"; fi
 
-# ─────────────────────────── 6. final test ───────────────────────────
-title "6. $(m "Test finale: un container di prova" "Final test: a throwaway container")"
+# ─────────────────────────── 7. final test ───────────────────────────
+title "7. $(m "Test finale: un container di prova" "Final test: a throwaway container")"
 if ! command -v podman >/dev/null; then ko "$(m "Impossibile: Podman non c'è" "Impossible: Podman is missing")"
 elif [[ $MODE == check ]] && ! podman image exists "$TEST_IMAGE" 2>/dev/null; then
   info "$(m "Saltato in modalità --check (richiederebbe di scaricare un'immagine di prova)" "Skipped in --check mode (it would download a test image)")"

@@ -65,13 +65,15 @@ Collega il disco, apri **VIBE** dal file manager (chiede la password), poi da qu
 ./setup-host.sh --check    # controlla soltanto, non cambia niente
 ```
 
-Installa Podman e il resto con il gestore pacchetti della tua distribuzione, configura i container senza root e il toolkit NVIDIA se serve, e controlla GPU, audio e schermo. Se vuoi, aggiunge un'icona nel menu e un avviso "disco collegato, avvio vibedrive?". Si può rilanciare senza rischi.
+Installa Podman e il resto con il gestore pacchetti della tua distribuzione, configura i container senza root e il toolkit NVIDIA se serve, e controlla GPU, audio e schermo. Installa anche il comando `vibedrive` per il terminale (in `~/.local/bin`, senza permessi di amministratore). Se vuoi, aggiunge un'icona nel menu e un avviso "disco collegato, avvio vibedrive?". Si può rilanciare senza rischi.
 
 ### 3. Lavorare
 
 Doppio clic su `▶ vibedrive` (il file manager può chiedere se *eseguirlo*: rispondi sì). Vedi un riepilogo (PC pronto? immagine aggiornata? launcher aggiornato? spazio sul disco?). Se il PC non è ancora preparato, si offre di farlo lui.
 
 La prima volta una procedura guidata chiede quali CLI AI e strumenti installare sul disco (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), configura git e GitHub e ti accompagna nei login. Poi: scegli la CLI, scegli il progetto (o ne crei uno, o lo cloni da GitHub) e lavori. Quando la CLI termina torni al menu. Se riapri `▶ vibedrive` mentre è già aperto, ottieni una seconda sessione nello stesso container.
+
+**Dal terminale:** `setup-host.sh` installa sul PC anche il comando `vibedrive`. Lo scrivi in un qualsiasi terminale: sblocca e monta il disco se serve e avvia il container. Se sei dentro `projects/<nome>` sul disco, apre direttamente quel progetto; `vibedrive claude` (o `codex`, …) salta anche il menu e avvia subito quella CLI lì.
 
 L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): per aggiungerne una basta una riga.
 

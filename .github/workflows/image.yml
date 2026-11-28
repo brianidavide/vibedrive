@@ -34,7 +34,7 @@ jobs:
           df -h /
 
       - name: Build
-        run: docker build --pull -t vibedrive:candidate image/
+        run: docker build --pull -f image/Containerfile -t vibedrive:candidate image/
 
       - name: Smoke test
         run: docker run --rm vibedrive:candidate vibedrive-test-image

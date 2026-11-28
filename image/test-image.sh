@@ -30,6 +30,7 @@ EOF
 check "Qt6 CMake build"      sh -c "cmake -S '$tmp' -B '$tmp/b' -G Ninja && cmake --build '$tmp/b' && '$tmp/b/t'"
 check "MinGW Windows build"  sh -c "echo 'int main(){return 0;}' | x86_64-w64-mingw32-gcc -x c - -o '$tmp/t.exe'"
 check "Chrome headless"      timeout 60 google-chrome-stable --headless=new --no-sandbox --disable-gpu --dump-dom 'data:text/html,<p>ok</p>'
+check "Ad block list"        sh -c "grep -q '^0.0.0.0 doubleclick.net' /usr/share/vibedrive/adblock.hosts && jq -e .ExtensionSettings /etc/opt/chrome/policies/managed/vibedrive-adblock.json"
 rm -rf "$tmp"
 
 if (( fail )); then echo "SMOKE TEST FAILED"; exit 1; fi

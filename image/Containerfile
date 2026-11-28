@@ -60,6 +60,18 @@ RUN useradd -m aurbuild \
  && userdel -r aurbuild && rm -rf /etc/sudoers.d/aurbuild /tmp/google-chrome \
  && rm -rf /var/cache/pacman/pkg/*
 
+# ── ad blocking ──
+# 1. uBlock Origin Lite preinstalled in Chrome (from the Chrome Web Store on first start; can be turned off per site).
+# 2. A system-wide list of ad/tracker domains (StevenBlack hosts), for headless Chrome, scrapers and every other tool.
+#    It is copied into /etc/hosts at start by the vibedrive menu, and can be switched off from ⚙ Maintenance.
+RUN mkdir -p /etc/opt/chrome/policies/managed /usr/share/vibedrive \
+ && printf '%s\n' '{ "ExtensionSettings": { "ddkjiahejlhfcafbddmgiahcphecmpfh": {' \
+      '  "installation_mode": "normal_installed", "update_url": "https://clients2.google.com/service/update2/crx" } } }' \
+      > /etc/opt/chrome/policies/managed/vibedrive-adblock.json \
+ && curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
+      | awk '$1=="0.0.0.0" && $2!="0.0.0.0" {print "0.0.0.0 " $2}' > /usr/share/vibedrive/adblock.hosts \
+ && test "$(wc -l < /usr/share/vibedrive/adblock.hosts)" -gt 50000
+
 # ── the user: created at run time by `podman run --userns=keep-id --passwd-entry ...` with HOME=/home/dev.
 #    Passwordless sudo is fine here: the container is the sandbox, and it never sees the host's home.
 RUN echo 'ALL ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/vibedrive && chmod 440 /etc/sudoers.d/vibedrive

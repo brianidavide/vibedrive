@@ -172,6 +172,19 @@ and change your project's code.")"
   do_logins $ids
 }
 
+# ── ad blocking: list of ad/tracker domains (from the image) copied into /etc/hosts. On by default. ──
+ADLIST=/usr/share/vibedrive/adblock.hosts
+adblock_wanted() { [[ $(cat "$STATE/adblock" 2>/dev/null) != off ]]; }
+adblock_active() { grep -q '^# vibedrive-adblock-start' /etc/hosts 2>/dev/null; }
+adblock_apply() {  # make /etc/hosts match the setting (cp keeps the file podman bind-mounts; sed -i or mv would not)
+  [[ -f $ADLIST ]] || return 0
+  if adblock_wanted; then adblock_active && return 0; else adblock_active || return 0; fi
+  local tmp; tmp=$(mktemp)
+  sed '/^# vibedrive-adblock-start/,/^# vibedrive-adblock-end/d' /etc/hosts > "$tmp"
+  adblock_wanted && { echo '# vibedrive-adblock-start'; cat "$ADLIST"; echo '# vibedrive-adblock-end'; } >> "$tmp"
+  sudo cp "$tmp" /etc/hosts; rm -f "$tmp"
+}
+
 # ── daily update with snapshot (for rollback) ──
 start_daily_update() {
   [[ $(cat "$STATE/last-update" 2>/dev/null) == "$(date +%F)" ]] && return
@@ -237,9 +250,12 @@ status_screen() {
   printf '  %-14s %s\n' "GPU" "${r:-$(m "non disponibile" "not available")}"
   printf '  %-14s %s\n' "Audio" "$(pactl info 2>/dev/null | sed -n 's/^Server Name: //p' | head -1 || true)"
   printf '  %-14s %s\n' "$(m "Schermo" "Display")" "${WAYLAND_DISPLAY:+Wayland }${DISPLAY:+X11 $DISPLAY}"
+  printf '  %-14s %s\n' "$(m "Pubblicità" "Ads")" "$(if [[ ! -f $ADLIST ]]; then m "blocco non disponibile in questa immagine" "blocking not available in this image"; elif adblock_active; then m "bloccate ($(wc -l < "$ADLIST") domini)" "blocked ($(wc -l < "$ADLIST") domains)"; else m "non bloccate" "not blocked"; fi)"
   printf '  %-14s %s\n' "$(m "Disco" "Disk")" "$(df -h --output=avail /workspace | tail -1 | xargs) $(m "liberi" "free")"
   echo; gum input --placeholder "$(m "Invio per tornare" "Enter to go back")" >/dev/null
 }
+
+adblock_label() { if adblock_wanted; then m "Blocco pubblicità: attivo → disattiva" "Ad blocking: on → turn off"; else m "Blocco pubblicità: spento → attiva" "Ad blocking: off → turn on"; fi; }
 
 maintenance() {
   while true; do
@@ -250,6 +266,7 @@ maintenance() {
       "$(m "Fai un login" "Log in to something")" \
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")" \
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")" \
+      "$(adblock_label)" \
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")" \
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")" \
       "← $(m "Indietro" "Back")") || return
@@ -263,6 +280,10 @@ maintenance() {
         else for id in $(selected_ids); do [[ ${NAME[$id]} == "$p" ]] && (cd /workspace && eval "${LOGIN[$id]}"); done; fi ;;
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
+      "$(adblock_label)")
+        if adblock_wanted; then echo off > "$STATE/adblock"; else rm -f "$STATE/adblock"; fi
+        adblock_apply
+        gum style "$(adblock_wanted && m "Blocco pubblicità attivato." "Ad blocking on." || m "Blocco pubblicità disattivato (utile per provare analytics o annunci del tuo sito)." "Ad blocking off (useful to test your site's analytics or ads).")"; sleep 2 ;;
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")")
         yesno "$(m "Chiudo vibedrive e torno all'immagine precedente?" "Close vibedrive and roll back the image?")" && { finish_update; exit 20; } ;;
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")")
@@ -321,6 +342,7 @@ resolve_cli() {  # resolve_cli name → id (by id or command name)
 }
 
 # ── main ──
+adblock_apply
 [[ -f $SELECTED ]] || first_run
 start_daily_update
 trap 'finish_update' EXIT

@@ -27,7 +27,7 @@ You use Claude Code, Codex, Gemini CLI and friends across several machines. On e
 
 | Layer | Where | What | Travels with you? |
 |---|---|---|---|
-| **Image** | each PC, downloaded from `ghcr.io/brianidavide/vibedrive` | system tools, identical for everyone: git, gh, compilers, Python/Go/Rust/Node, mise, Qt 6, Chrome, Wine, Podman, virtual displays & recording | no need, it's the same everywhere |
+| **Image** | each PC, downloaded from `ghcr.io/brianidavide/vibedrive` | system tools, identical for everyone: git, gh, compilers, Python/Go/Rust/Node, mise, Qt 6, Chrome (with uBlock Origin Lite), Wine, Podman, virtual displays & recording | no need, it's the same everywhere |
 | **`home/`** | the disk (encrypted) | the AI CLIs *you* choose, fast-moving tools (e.g. wrangler), **all logins**, **agent memories** (`~/.claude`, `~/.codex`, …), your settings | ✅ |
 | **`projects/`** | the disk (encrypted) | your repositories and their `.env` files | ✅ |
 | **DATA** | the disk, *unencrypted* exFAT (optional) | archive and file exchange with Windows/macOS. Read-only inside the container, except one `exchange/` folder | ✅ |
@@ -82,6 +82,11 @@ The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive
 - **Image:** GitHub Actions rebuilds it every week, runs a smoke test, and **publishes only if the test passes**. The launcher pulls new versions in the background, and you can roll back to the previous one.
 - **AI CLIs:** they live in `home/` on the disk and update themselves daily. If an update breaks something, you can roll back.
 - **Launcher and scripts on the disk:** the launcher asks before updating itself.
+
+## Links and ads
+
+- **Links** opened from inside the container (logins, `gh`, …) are printed in the terminal: Ctrl+click opens them in the PC's own browser, where you're already logged in.
+- **Ads** are blocked in two ways: uBlock Origin Lite comes preinstalled in the container's Chrome, and a list of about 80,000 ad and tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) is blocked for every program in the container, including headless browsers and scrapers. Turn it off from ⚙ Maintenance when you need to test your own site's analytics or ads.
 
 ## Security notes
 

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# vibedrive: web links opened from inside the container go to the PC's own browser.
+# The link is printed in the terminal: Ctrl+click it (you're already logged in to your sites there).
+# Anything else (local files, other schemes) goes to the real xdg-open.
+# Set VIBEDRIVE_LINKS=container to open web links in the container's Chrome instead.
+url=${1:-}
+case $url in
+  http://*|https://*) [[ ${VIBEDRIVE_LINKS:-} == container ]] && exec /usr/bin/xdg-open "$@" ;;
+  *) exec /usr/bin/xdg-open "$@" ;;
+esac
+mkdir -p "$HOME/.cache/vibedrive" && printf '%s\n' "$url" > "$HOME/.cache/vibedrive/last-link"
+case "${VIBEDRIVE_LANG:-${LANG:-en}}" in it*) msg="🔗 Apri questo link nel browser del PC (Ctrl+clic):" ;; *) msg="🔗 Open this link in the PC's browser (Ctrl+click):" ;; esac
+out() { printf '\n\033[1;36m%s\033[0m\n\033]8;;%s\033\\%s\033]8;;\033\\\n\n' "$msg" "$url" "$url"; }
+{ out > /dev/tty; } 2>/dev/null || out >&2
+exit 0

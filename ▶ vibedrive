@@ -40,7 +40,8 @@ remote_digest() {
     -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.oci.image.manifest.v1+json" \
     "https://ghcr.io/v2/${IMAGE#ghcr.io/}/manifests/latest" 2>/dev/null | tr -d '\r' | sed -n 's/^docker-content-digest: //Ip'
 }
-local_digest() { podman image inspect "$IMAGE:latest" --format '{{.Digest}}' 2>/dev/null; }
+# all digests the local :latest is known by (the registry may answer with the index digest or the manifest digest)
+local_has_digest() { podman image inspect "$IMAGE:latest" --format '{{.Digest}}{{range .RepoDigests}} {{.}}{{end}}' 2>/dev/null | tr ' ' '\n' | sed 's/.*@//' | grep -qx "$1"; }
 
 clear
 GPU=$(for v in $(cat /sys/class/drm/card*/device/vendor 2>/dev/null | sort -u); do case $v in 0x1002) echo -n "AMD ";; 0x8086) echo -n "Intel ";; 0x10de) echo -n "NVIDIA ";; esac; done); GPU=${GPU% }
@@ -82,7 +83,7 @@ if (( NO_UPDATE )); then row "✅" "$(m "Immagine" "Image")" "$CREATED"
 else
   RD=$(remote_digest)
   if [[ -z $RD ]]; then row "✅" "$(m "Immagine" "Image")" "$CREATED $(m "(offline: non controllo aggiornamenti)" "(offline: not checking for updates)")"
-  elif [[ $RD == "$(local_digest)" ]]; then row "✅" "$(m "Immagine" "Image")" "$CREATED $(m "(ultima)" "(latest)")"
+  elif local_has_digest "$RD"; then row "✅" "$(m "Immagine" "Image")" "$CREATED $(m "(ultima)" "(latest)")"
   else
     row "⬇️ " "$(m "Immagine" "Image")" "$CREATED · $(m "versione nuova in download, la userai dal prossimo avvio" "new version downloading, used from next start")"
     nohup podman pull -q "$IMAGE:latest" >"$LOGS/pull-$(date +%Y%m%d-%H%M%S).log" 2>&1 &

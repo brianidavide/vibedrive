@@ -255,6 +255,35 @@ status_screen() {
   echo; gum input --placeholder "$(m "Invio per tornare" "Enter to go back")" >/dev/null
 }
 
+hw_test() {  # guided check of speakers, microphone, screen and GPU on this PC
+  local tmp; tmp=$(mktemp -d)
+  header; gum style --bold "$(m "Prova hardware di questo PC" "Hardware test of this PC")"; echo
+  # 1. speakers
+  gum style "1/3 · $(m "Altoparlanti: ora suono tre note." "Speakers: playing three notes now.")"
+  ffmpeg -loglevel error -f lavfi -i "sine=f=523:d=0.3,apad=pad_dur=0.05" -f lavfi -i "sine=f=659:d=0.3,apad=pad_dur=0.05" -f lavfi -i "sine=f=784:d=0.5" \
+    -filter_complex concat=n=3:v=0:a=1 -y "$tmp/tone.wav" && paplay "$tmp/tone.wav"
+  local spk=ok; yesno "$(m "Hai sentito le note?" "Did you hear the notes?")" || spk=ko
+  # 2. microphone
+  echo; gum style "2/3 · $(m "Microfono: premi Invio, poi parla per 4 secondi (es. conta fino a cinque)." "Microphone: press Enter, then talk for 4 seconds (e.g. count to five).")"
+  read -rs; gum spin --title "$(m "Registro… parla adesso" "Recording… talk now")" -- ffmpeg -loglevel error -f pulse -i default -t 4 -y "$tmp/mic.wav"
+  local vol; vol=$(ffmpeg -hide_banner -i "$tmp/mic.wav" -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-\?[0-9.]*\) dB/\1/p')
+  gum style --faint "$(m "Volume massimo registrato" "Peak level"): ${vol:-?} dB"
+  gum style "$(m "Ora riascolti la registrazione." "Now playing back the recording.")"; paplay "$tmp/mic.wav"
+  local mic=ok; yesno "$(m "Ti sei sentito?" "Did you hear yourself?")" || mic=ko
+  # 3. screen + GPU
+  echo; gum style "3/3 · $(m "Schermo e GPU: apro una finestra di Chrome con un triangolo che gira." "Screen and GPU: opening a Chrome window with a spinning triangle.")"
+  google-chrome-stable --new-window "file:///opt/vibedrive/container/hwtest.html" >/dev/null 2>&1 &
+  local scr=ok; yesno "$(m "Vedi la finestra con il triangolo e la scritta verde \"Accelerazione GPU attiva\"?" "Do you see the window with the triangle and the green \"GPU acceleration on\"?")" || scr=ko
+  rm -rf "$tmp"
+  echo; gum style --bold "$(m "Risultato" "Result")"
+  local x; for x in "spk:$(m "Altoparlanti" "Speakers")" "mic:$(m "Microfono" "Microphone")" "scr:$(m "Schermo e GPU" "Screen and GPU")"; do
+    local k=${x%%:*} v; v=${!k}; printf '  %s %s\n' "$([[ $v == ok ]] && echo ✅ || echo ❌)" "${x#*:}"
+  done
+  echo "$(date '+%F %T') $(cat /etc/hostname 2>/dev/null) speakers=$spk mic=$mic(${vol:-?}dB) screen=$scr" >> "$STATE/hwtest.log"
+  [[ $spk$mic$scr == okokok ]] || gum style --faint "$(m "Se qualcosa non va: controlla volume e dispositivo predefinito nelle impostazioni audio del PC, poi riprova." "If something fails: check volume and default device in the PC's sound settings, then try again.")"
+  pause
+}
+
 adblock_label() { if adblock_wanted; then m "Blocco pubblicità: attivo → disattiva" "Ad blocking: on → turn off"; else m "Blocco pubblicità: spento → attiva" "Ad blocking: off → turn on"; fi; }
 
 maintenance() {
@@ -266,6 +295,7 @@ maintenance() {
       "$(m "Fai un login" "Log in to something")" \
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")" \
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")" \
+      "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")" \
       "$(adblock_label)" \
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")" \
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")" \
@@ -280,6 +310,7 @@ maintenance() {
         else for id in $(selected_ids); do [[ ${NAME[$id]} == "$p" ]] && (cd /workspace && eval "${LOGIN[$id]}"); done; fi ;;
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
+      "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")") hw_test ;;
       "$(adblock_label)")
         if adblock_wanted; then echo off > "$STATE/adblock"; else rm -f "$STATE/adblock"; fi
         adblock_apply

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# vibedrive-open — tiny helper installed on the PC by setup-host.sh (~/.local/share/vibedrive/).
+# Used by the "vibedrive" menu icon and by the plug-in notification.
+#
+#   vibedrive-open            open a terminal, unlock + mount VIBE if needed, start the launcher
+#   vibedrive-open --notify   show "Disk connected — start vibedrive?" (started by udev/systemd)
+set -uo pipefail
+SELF=$(readlink -f "$0")
+
+case "${VIBEDRIVE_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}" in it*) VD_LANG=it ;; *) VD_LANG=en ;; esac
+m() { if [[ $VD_LANG == it ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+
+find_luks()     { lsblk -rpno PATH,FSTYPE,LABEL 2>/dev/null | awk '$2=="crypto_LUKS" && $3=="VIBE" {print $1; exit}'; }
+find_unlocked() { lsblk -rpno PATH,TYPE "$1" 2>/dev/null | awk '$2=="crypt" {print $1; exit}'; }
+
+open_terminal() {  # open_terminal command...
+  local t pref=auto
+  case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) pref=konsole ;; *GNOME*) pref=kgx ;; esac
+  for t in $pref konsole kgx gnome-terminal kitty alacritty foot wezterm xfce4-terminal xterm; do
+    command -v "$t" >/dev/null 2>&1 || continue
+    case $t in
+      konsole|alacritty|xterm) exec "$t" -e "$@" ;;
+      kgx|gnome-terminal) exec "$t" -- "$@" ;;
+      kitty|foot) exec "$t" "$@" ;;
+      wezterm) exec wezterm start -- "$@" ;;
+      xfce4-terminal) exec xfce4-terminal -x "$@" ;;
+    esac
+  done
+  notify-send -a vibedrive "vibedrive" "$(m "Non trovo nessun terminale installato." "No terminal emulator found.")" 2>/dev/null
+  exit 1
+}
+
+case "${1:-}" in
+  --notify)
+    [[ -n $(find_luks) ]] || exit 0
+    R=$(notify-send -a vibedrive -i drive-removable-media \
+          -A start="$(m "Avvia vibedrive" "Start vibedrive")" -A no="$(m "Non ora" "Not now")" \
+          "$(m "Disco vibedrive collegato" "vibedrive disk connected")" "$(m "Vuoi avviare vibedrive?" "Start vibedrive?")" 2>/dev/null)
+    [[ $R == start ]] && systemd-run --user --collect --quiet "$SELF"
+    exit 0 ;;
+  --in-terminal) ;;
+  "")
+    if [[ -t 0 && -t 1 ]]; then exec "$SELF" --in-terminal; fi
+    open_terminal "$SELF" --in-terminal ;;
+  *) echo "Usage: vibedrive-open [--notify]"; exit 2 ;;
+esac
+
+# ── running inside a terminal ──
+pause() { echo; read -rp "$(m "Premi Invio per chiudere… " "Press Enter to close… ")" _; exit "${1:-1}"; }
+
+LUKS=$(find_luks)
+[[ -n $LUKS ]] || { echo "❌ $(m "Il disco non è collegato (non trovo la partizione VIBE)." "The disk is not connected (VIBE partition not found).")"; pause; }
+
+UNLOCKED=$(find_unlocked "$LUKS")
+if [[ -z $UNLOCKED ]]; then
+  echo "🔒 $(m "La partizione VIBE è cifrata: inserisci la password del disco." "The VIBE partition is encrypted: enter the disk password.")"
+  for _ in 1 2 3; do
+    udisksctl unlock -b "$LUKS" && break
+    echo "$(m "Password errata, riprova." "Wrong password, try again.")"
+  done
+  UNLOCKED=$(find_unlocked "$LUKS")
+  [[ -n $UNLOCKED ]] || { echo "❌ $(m "Non sono riuscito ad aprire VIBE." "Could not unlock VIBE.")"; pause; }
+fi
+
+MNT=$(findmnt -rno TARGET "$UNLOCKED" 2>/dev/null | head -1)
+if [[ -z $MNT ]]; then
+  udisksctl mount -b "$UNLOCKED" >/dev/null || { echo "❌ $(m "Non riesco a montare VIBE." "Could not mount VIBE.")"; pause; }
+  MNT=$(findmnt -rno TARGET "$UNLOCKED" | head -1)
+fi
+
+LAUNCHER="$MNT/▶ vibedrive"
+if [[ -x $LAUNCHER ]]; then cd "$MNT" && exec "$LAUNCHER"
+else echo "ℹ️  $(m "VIBE è aperta in $MNT, ma il launcher non è ancora installato." "VIBE is open at $MNT, but the launcher is not installed yet.")"; pause 0; fi

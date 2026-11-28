@@ -1,0 +1,106 @@
+# vibedrive
+
+**Your whole AI coding setup on an external SSD.** Plug it into any Linux PC, double-click, pick your AI CLI and your project, and work. The PC lends its CPU, RAM, GPU, audio and screen. Everything that's yours (logins, API keys, memories, code) stays on the disk, encrypted, and leaves with you.
+
+🇮🇹 [Leggimi in italiano](README.it.md)
+
+> **Status: work in progress.** The disk layout, the host setup and the container image work. The `▶ vibedrive` launcher with its menu is coming next. See [Roadmap](#roadmap).
+
+---
+
+## Why
+
+You use Claude Code, Codex, Gemini CLI and friends across several machines. On every machine you end up reinstalling the CLIs, logging in again, copying `.env` files around, and losing the agents' memory files. vibedrive puts all of that on a single external disk:
+
+- **Portable:** same environment, same logins, same memories on every PC.
+- **Isolated:** the AI agents run in a container. They can't see the host's home folder or the host's container engine. They only see the disk.
+- **Full hardware:** GPU acceleration (AMD, Intel, NVIDIA), audio and microphone, and the screen (Wayland/X11) are passed through on every start, so GUI apps, browsers and voice features just work.
+- **Leaves almost nothing behind:** on the host there's only Podman plus the container image, which you can remove from the menu.
+
+## What you need
+
+- An external SSD/NVMe, ideally USB 10 Gbps or faster, 500 GB or more. **It will be erased.**
+- One or more Linux x86_64 PCs. Supported out of the box: Arch/EndeavourOS/Manjaro, Debian/Ubuntu/Mint, Fedora, openSUSE.
+- Internet the first time on each PC, to download the image. After that it also works offline, from a backup copy kept on the disk.
+
+## What lives where
+
+| Layer | Where | What | Travels with you? |
+|---|---|---|---|
+| **Image** | each PC, downloaded from `ghcr.io/brianidavide/vibedrive` | system tools, identical for everyone: git, gh, compilers, Python/Go/Rust/Node, mise, Qt 6, Chrome, Wine, Podman, virtual displays & recording | no need, it's the same everywhere |
+| **`home/`** | the disk (encrypted) | the AI CLIs *you* choose, fast-moving tools (e.g. wrangler), **all logins**, **agent memories** (`~/.claude`, `~/.codex`, …), your settings | ✅ |
+| **`projects/`** | the disk (encrypted) | your repositories and their `.env` files | ✅ |
+| **DATA** | the disk, *unencrypted* exFAT (optional) | archive and file exchange with Windows/macOS. Read-only inside the container, except one `exchange/` folder | ✅ |
+
+## Disk layout
+
+```
+DATA  (exFAT, optional)       readable from any OS
+VIBE  (LUKS2 + ext4)          asks for the password when plugged in
+├── ▶ vibedrive               double-click to start (coming soon)
+├── setup-host.sh             prepares a PC (installs Podman etc.)
+├── vibedrive/                launcher, config, offline image backup, logs
+├── home/                     → /home/dev in the container
+└── projects/                 → /workspace in the container
+```
+
+## Getting started
+
+### 1. Prepare the disk (once)
+
+```bash
+git clone https://github.com/brianidavide/vibedrive
+cd vibedrive
+sudo ./prepare-disk.sh
+```
+
+The script only lists **external** disks, shows what's on the one you pick, and asks you to type the disk's name before erasing anything. Then it asks you to choose the encryption password. **If you lose that password, the VIBE partition can't be recovered.**
+
+### 2. Prepare each PC (once per PC)
+
+Plug the disk in, open **VIBE** from your file manager (it asks for the password), then from that folder:
+
+```bash
+./setup-host.sh            # installs what's missing, then runs a real container test
+./setup-host.sh --check    # only checks, changes nothing
+```
+
+It installs Podman and friends with your distro's package manager, sets up rootless containers and the NVIDIA toolkit if needed, and checks GPU, audio and display. Optionally it adds a menu icon and a "disk connected, start vibedrive?" notification. Running it again is safe.
+
+### 3. Work
+
+*Coming with the launcher:* double-click `▶ vibedrive` and you get a status summary (PC ready? image up to date? CLIs updated?). Then you pick your AI CLI and your project. The first time, a guided setup asks which AI CLIs to install on the disk and walks you through the logins.
+
+## How updates work
+
+- **Image:** GitHub Actions rebuilds it every week, runs a smoke test, and **publishes only if the test passes**. The launcher pulls new versions in the background, and you can roll back to the previous one.
+- **AI CLIs:** they live in `home/` on the disk and update themselves daily. If an update breaks something, you can roll back.
+- **Launcher and scripts on the disk:** the launcher asks before updating itself.
+
+## Security notes
+
+- VIBE is encrypted with LUKS2. The password is typed by you and never stored anywhere.
+- The container never sees your host home folder or the host's Podman/Docker socket.
+- Inside the container you have passwordless `sudo`. The container *is* the sandbox.
+- DATA is not encrypted: don't put secrets or repositories there (exFAT also has no permissions or symlinks).
+- Unplugging without unmounting can corrupt DATA (exFAT has no journal). Always eject first.
+
+## Customizing
+
+Fork the repository, edit `image/Containerfile`, and the workflow publishes the image as `ghcr.io/<you>/vibedrive`. Package visibility must be **public** so that PCs can pull it without logging in.
+
+## Roadmap
+
+- [x] Disk preparation (`prepare-disk.sh`)
+- [x] Host preparation and checks (`setup-host.sh`)
+- [x] Container image, weekly build + smoke test + publish
+- [ ] `▶ vibedrive` launcher: status summary, CLI and project menu, maintenance menu
+- [ ] First-run wizard: choose the AI CLIs, guided logins, daily auto-update with rollback
+- [ ] Offline image backup on the disk
+- [ ] Persona testing toolkit (virtual display, screenshots, input, video), Wine
+- [ ] Nested containers (docker-compose projects) and per-distro builds
+- [ ] "Fresh PC" test following only the README
+
+## License
+
+[MIT](LICENSE)

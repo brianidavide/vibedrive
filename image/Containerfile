@@ -1,0 +1,78 @@
+# vibedrive image — the shared, identical-everywhere layer of vibedrive.
+# Built weekly by .github/workflows/image.yml and published to ghcr.io/<owner>/vibedrive.
+#
+# What is NOT in here (it lives on the disk, in home/): AI CLIs, wrangler & co., logins, API keys,
+# memories, projects. See README.md → "What lives where".
+FROM docker.io/archlinux/archlinux:base-devel
+
+# ── pacman: multilib (Wine), full locales/man pages, fast parallel downloads ──
+RUN sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf \
+ && sed -i '/^NoExtract/d' /etc/pacman.conf \
+ && sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 10/' /etc/pacman.conf \
+ && pacman -Syu --noconfirm \
+ && pacman -S --noconfirm glibc \
+ && printf 'en_US.UTF-8 UTF-8\nit_IT.UTF-8 UTF-8\n' > /etc/locale.gen && locale-gen  \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── base tools ──
+RUN pacman -S --noconfirm --needed \
+      sudo git git-lfs github-cli openssh curl wget rsync unzip zip man-db bash-completion \
+      which procps-ng iproute2 inetutils less vim nano tree \
+      ripgrep fd jq fzf gum \
+      noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── toolchains (per-project Node/Python/... versions are managed by mise, installed in home/) ──
+RUN pacman -S --noconfirm --needed \
+      gcc clang cmake ninja meson pkgconf gdb \
+      python python-pip uv go rustup mise nodejs npm \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── Qt 6 and desktop bits ──
+RUN pacman -S --noconfirm --needed \
+      qt6-base qt6-multimedia qt6-svg qt6-tools qt6-declarative qt6-wayland dbus \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── hardware: GPU (Mesa/Vulkan), audio (PipeWire/Pulse client) ──
+RUN pacman -S --noconfirm --needed \
+      mesa vulkan-radeon vulkan-intel vulkan-icd-loader vulkan-tools mesa-utils libva-utils \
+      pipewire libpulse alsa-utils \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── persona testing: virtual displays, input automation, recording ──
+RUN pacman -S --noconfirm --needed \
+      xorg-server-xvfb xorg-xauth weston xdotool ydotool ffmpeg imagemagick \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── Windows: Wine for running .exe, MinGW for optional local Windows builds ──
+RUN pacman -S --noconfirm --needed wine winetricks mingw-w64-gcc \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── nested containers (docker-compose projects, per-distro builds) ──
+RUN pacman -S --noconfirm --needed podman fuse-overlayfs passt docker-compose podman-compose \
+ && rm -rf /var/cache/pacman/pkg/*
+COPY containers.conf /etc/containers/containers.conf
+
+# ── Google Chrome (AUR, built as an unprivileged throwaway user) ──
+RUN useradd -m aurbuild \
+ && echo 'aurbuild ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/aurbuild \
+ && sudo -u aurbuild bash -c 'cd /tmp && git clone --depth 1 https://aur.archlinux.org/google-chrome.git && cd google-chrome && makepkg -si --noconfirm' \
+ && userdel -r aurbuild && rm -rf /etc/sudoers.d/aurbuild /tmp/google-chrome \
+ && rm -rf /var/cache/pacman/pkg/*
+
+# ── the user: created at run time by `podman run --userns=keep-id --passwd-entry ...` with HOME=/home/dev.
+#    Passwordless sudo is fine here: the container is the sandbox, and it never sees the host's home.
+RUN echo 'ALL ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/vibedrive && chmod 440 /etc/sudoers.d/vibedrive
+
+COPY test-image.sh /usr/local/bin/vibedrive-test-image
+RUN chmod 755 /usr/local/bin/vibedrive-test-image
+
+ENV LANG=en_US.UTF-8 \
+    EDITOR=nano
+
+LABEL org.opencontainers.image.source="https://github.com/brianidavide/vibedrive" \
+      org.opencontainers.image.description="vibedrive: portable AI coding environment that lives on an external disk" \
+      org.opencontainers.image.licenses="MIT"
+
+WORKDIR /workspace
+CMD ["bash", "-l"]

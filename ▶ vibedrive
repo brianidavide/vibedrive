@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# ▶ vibedrive — double-click to start. Opens a terminal, checks this PC, starts the container and its menu.
+#
+#   "./▶ vibedrive"              normal start
+#   "./▶ vibedrive" --no-update  skip all update checks (e.g. slow or metered connection)
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+SELF="$ROOT/$(basename "$0")"
+. "$ROOT/vibedrive/lib/common.sh" || { echo "vibedrive/lib/common.sh missing"; read -r; exit 1; }
+
+# Always run inside a terminal (double-click from a file manager has none)
+if [[ ! -t 0 || ! -t 1 ]]; then open_terminal "$SELF" "$@"; fi
+
+NO_UPDATE=0; for a in "$@"; do [[ $a == --no-update ]] && NO_UPDATE=1; done
+[[ $EUID -ne 0 ]] || die "$(m "Non avviarlo come root." "Don't run it as root.")"
+
+REPO="brianidavide/vibedrive"
+IMAGE="ghcr.io/$REPO"
+[[ -f $ROOT/vibedrive/config.env ]] && . "$ROOT/vibedrive/config.env"
+IMAGE=${VIBEDRIVE_IMAGE:-$IMAGE}
+BACKUP="$ROOT/vibedrive/image/vibedrive-latest.tar.zst"
+LOGS="$ROOT/vibedrive/logs"; mkdir -p "$LOGS" "$ROOT/home" "$ROOT/projects"
+RT=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+UID_=$(id -u); GID_=$(id -g)
+
+pause_exit() { echo; read -rp "$(m "Premi Invio per chiudere… " "Press Enter to close… ")" _; exit "${1:-1}"; }
+row() { printf '  %s %-22s %s\n' "$1" "$2" "$3"; }   # row icon label value
+
+# Remote digest of :latest (anonymous, short timeout). Empty if offline.
+remote_digest() {
+  local tok
+  tok=$(curl -fsS -m 4 "https://ghcr.io/token?scope=repository:${IMAGE#ghcr.io/}:pull" 2>/dev/null | sed -n 's/.*"token":"\([^"]*\)".*/\1/p') || return
+  [[ -n $tok ]] || return
+  curl -fsSI -m 4 -H "Authorization: Bearer $tok" \
+    -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.oci.image.manifest.v1+json" \
+    "https://ghcr.io/v2/${IMAGE#ghcr.io/}/manifests/latest" 2>/dev/null | tr -d '\r' | sed -n 's/^docker-content-digest: //Ip'
+}
+local_digest() { podman image inspect "$IMAGE:latest" --format '{{.Digest}}' 2>/dev/null; }
+
+clear
+GPU=$(for v in $(cat /sys/class/drm/card*/device/vendor 2>/dev/null | sort -u); do case $v in 0x1002) echo -n "AMD ";; 0x8086) echo -n "Intel ";; 0x10de) echo -n "NVIDIA ";; esac; done); GPU=${GPU% }
+box() { local t; t=$(printf '%s' "$1" | sed 's/\x1b\[[0-9;]*m//g'); printf '%s│%s  %s%*s%s│%s\n' "$C" "$N" "$1" $((44 - ${#t})) "" "$C" "$N"; }
+printf '%s╭──────────────────────────────────────────────╮%s\n' "$C" "$N"
+box "$B▶ vibedrive$N  v$(cat "$ROOT/VERSION" 2>/dev/null)"
+box "PC: $(hostname -s) · $(nproc) core · $(free -g | awk '/Mem/{print $2}') GB · ${GPU:-no GPU}"
+printf '%s╰──────────────────────────────────────────────╯%s\n\n' "$C" "$N"
+
+# ─────────────── 1. is this PC ready? ───────────────
+pc_ready() { command -v podman >/dev/null && grep -q "^$USER:" /etc/subuid 2>/dev/null && command -v pasta >/dev/null; }
+if pc_ready; then row "✅" "$(m "PC preparato" "PC ready")" "Podman $(podman version --format '{{.Client.Version}}' 2>/dev/null)"
+else
+  row "⚠️ " "$(m "PC preparato" "PC ready")" "$(m "no" "no")"
+  echo
+  echo "  $(m "Questo PC non è ancora pronto. Lo preparo? Mi servirà la password di amministratore, una volta sola." \
+               "This PC is not ready yet. Prepare it? I'll need the administrator password, only once.")"
+  ask "$(m "Preparo il PC?" "Prepare the PC?")" || pause_exit 1
+  "$ROOT/setup-host.sh" || { echo; echo "  $(m "La preparazione non è riuscita: guarda i ❌ sopra." "Preparation failed: see the ❌ lines above.")"; pause_exit 1; }
+  echo
+fi
+
+# ─────────────── 2. image ───────────────
+if ! podman image exists "$IMAGE:latest"; then
+  row "⬇️ " "$(m "Immagine" "Image")" "$(m "non presente su questo PC: la scarico (circa 2 GB compressi)…" "not on this PC: downloading (about 2 GB compressed)…")"
+  if ! podman pull "$IMAGE:latest"; then
+    if [[ -f $BACKUP ]]; then
+      row "💾" "$(m "Immagine" "Image")" "$(m "niente internet: la carico dalla copia sul disco…" "no internet: loading the copy from the disk…")"
+      zstd -dcq "$BACKUP" | podman load -q || { echo "  ❌ $(m "Caricamento fallito." "Load failed.")"; pause_exit 1; }
+    else
+      echo "  ❌ $(m "Non riesco a scaricare l'immagine e sul disco non c'è una copia. Serve internet." "Can't download the image and there's no copy on the disk. Internet needed.")"; pause_exit 1
+    fi
+  fi
+fi
+CREATED=$(podman image inspect "$IMAGE:latest" --format '{{.Created.Format "2006-01-02"}}' 2>/dev/null)
+# give the current image a dated tag, so that after an update the previous one can be restored (rollback)
+podman tag "$IMAGE:latest" "$IMAGE:$(podman image inspect "$IMAGE:latest" --format '{{.Created.Format "20060102"}}')" 2>/dev/null
+if (( NO_UPDATE )); then row "✅" "$(m "Immagine" "Image")" "$CREATED"
+else
+  RD=$(remote_digest)
+  if [[ -z $RD ]]; then row "✅" "$(m "Immagine" "Image")" "$CREATED $(m "(offline: non controllo aggiornamenti)" "(offline: not checking for updates)")"
+  elif [[ $RD == "$(local_digest)" ]]; then row "✅" "$(m "Immagine" "Image")" "$CREATED $(m "(ultima)" "(latest)")"
+  else
+    row "⬇️ " "$(m "Immagine" "Image")" "$CREATED · $(m "versione nuova in download, la userai dal prossimo avvio" "new version downloading, used from next start")"
+    nohup podman pull -q "$IMAGE:latest" >"$LOGS/pull-$(date +%Y%m%d-%H%M%S).log" 2>&1 &
+  fi
+fi
+
+# ─────────────── 3. launcher and scripts on the disk ───────────────
+if (( ! NO_UPDATE )); then
+  REMOTE_V=$(curl -fsS -m 4 "https://raw.githubusercontent.com/$REPO/main/VERSION" 2>/dev/null | tr -d '[:space:]')
+  LOCAL_V=$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null)
+  if [[ -n $REMOTE_V && $REMOTE_V != "$LOCAL_V" ]] && version_ge "$REMOTE_V" "$LOCAL_V"; then
+    row "⚠️ " "$(m "Launcher sul disco" "Launcher on disk")" "v$LOCAL_V → v$REMOTE_V $(m "disponibile" "available")"
+    if ask "$(m "Aggiorno il launcher adesso? (la versione attuale resta in vibedrive/previous/)" "Update the launcher now? (the current version is kept in vibedrive/previous/)")"; then
+      TMP=$(mktemp -d)
+      if curl -fsSL -m 60 "https://codeload.github.com/$REPO/tar.gz/refs/heads/main" | tar -xz -C "$TMP" --strip-components=1; then
+        rm -rf "$ROOT/vibedrive/previous"; mkdir -p "$ROOT/vibedrive/previous"
+        for f in "▶ vibedrive" setup-host.sh prepare-disk.sh VERSION README.md README.it.md LICENSE vibedrive/lib vibedrive/host vibedrive/container; do
+          [[ -e $ROOT/$f ]] && mkdir -p "$ROOT/vibedrive/previous/$(dirname "$f")" && cp -a "$ROOT/$f" "$ROOT/vibedrive/previous/$f"
+        done
+        for f in "▶ vibedrive" setup-host.sh prepare-disk.sh VERSION README.md README.it.md LICENSE vibedrive/lib vibedrive/host vibedrive/container; do
+          [[ -e $TMP/$f ]] && rm -rf "${ROOT:?}/$f" && cp -a "$TMP/$f" "$ROOT/$f"
+        done
+        rm -rf "$TMP"
+        echo "  ✅ $(m "Aggiornato. Riparto con la versione nuova…" "Updated. Restarting with the new version…")"; sleep 1
+        exec "$SELF" "$@"
+      else rm -rf "$TMP"; warn "$(m "Download fallito, continuo con la versione attuale." "Download failed, continuing with the current version.")"; fi
+    fi
+  elif [[ -n $REMOTE_V ]]; then row "✅" "$(m "Launcher sul disco" "Launcher on disk")" "v$LOCAL_V"
+  fi
+fi
+
+# ─────────────── 4. disk space ───────────────
+FREE_G=$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)
+if (( FREE_G < 20 )); then row "⚠️ " "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi: quasi pieno!" "free: almost full!")"
+else row "✅" "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi" "free")"; fi
+
+# ─────────────── 5. data partition ───────────────
+DATA_MNT=""; DATA_X=""
+if [[ -n ${DATA_LABEL:-} ]]; then
+  DATA_MNT=$(lsblk -rno LABEL,MOUNTPOINT | awk -v l="$DATA_LABEL" '$1==l && $2!="" {print $2; exit}')
+  if [[ -z $DATA_MNT ]]; then
+    DEVP=$(lsblk -rpno PATH,LABEL | awk -v l="$DATA_LABEL" '$2==l {print $1; exit}')
+    [[ -n $DEVP ]] && udisksctl mount -b "$DEVP" >/dev/null 2>&1 && DATA_MNT=$(lsblk -rno LABEL,MOUNTPOINT | awk -v l="$DATA_LABEL" '$1==l && $2!="" {print $2; exit}')
+  fi
+  DATA_MNT=$(printf '%b' "$DATA_MNT")   # lsblk escapes spaces as \x20
+  for x in scambio exchange; do [[ -d $DATA_MNT/$x ]] && DATA_X=$x && break; done
+  if [[ -n $DATA_MNT ]]; then row "✅" "$DATA_LABEL" "/data $(m "(sola lettura)" "(read-only)")${DATA_X:+ + /data/$DATA_X $(m "(scrivibile)" "(writable)")}"
+  else row "ℹ️ " "$DATA_LABEL" "$(m "non montata: il container parte senza /data" "not mounted: starting without /data")"; fi
+fi
+
+# ─────────────── 6. start (or join) the container ───────────────
+NAME="vibedrive"
+MENU=/opt/vibedrive/container/menu.sh
+# advanced/diagnostics: VIBEDRIVE_CMD="..." runs that command in the container instead of the menu
+RUNCMD=(bash "$MENU"); [[ -n ${VIBEDRIVE_CMD:-} ]] && RUNCMD=(bash -lc ". /opt/vibedrive/container/env.sh; $VIBEDRIVE_CMD")
+ENVV=(-e "LANG=${LANG:-en_US.UTF-8}" -e "VIBEDRIVE_LANG=$VD_LANG" -e "TERM=${TERM:-xterm-256color}" -e "COLORTERM=${COLORTERM:-}")
+
+if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.State.Running}}') == true ]]; then
+  echo; info "$(m "vibedrive è già aperto in un'altra finestra: apro un'altra sessione nello stesso container." "vibedrive is already open in another window: opening another session in the same container.")"
+  podman exec -it "${ENVV[@]}" "$NAME" "${RUNCMD[@]}"; RC=$?
+else
+  podman rm -f "$NAME" >/dev/null 2>&1
+  ARGS=(run -it --rm --name "$NAME" --hostname vibedrive
+    --userns=keep-id --passwd-entry "dev:*:$UID_:$GID_:vibedrive:/home/dev:/bin/bash"
+    --security-opt label=disable --network host --shm-size=2g
+    -e HOME=/home/dev -e USER=dev -e "XDG_RUNTIME_DIR=/run/user/$UID_" "${ENVV[@]}"
+    --mount "type=tmpfs,destination=/run/user/$UID_,tmpfs-mode=0700,chown=true"
+    -v "$ROOT/home:/home/dev" -v "$ROOT/projects:/workspace" -v "$ROOT/vibedrive:/opt/vibedrive:ro"
+    -v /etc/localtime:/etc/localtime:ro
+    --device /dev/fuse)
+  # GPU
+  [[ -d /dev/dri ]] && ARGS+=(--device /dev/dri)
+  command -v nvidia-ctk >/dev/null && nvidia-ctk cdi list 2>/dev/null | grep -q 'nvidia.com/gpu=all' && ARGS+=(--device nvidia.com/gpu=all)
+  # audio + microphone
+  [[ -S $RT/pipewire-0 ]] && ARGS+=(-v "$RT/pipewire-0:/run/user/$UID_/pipewire-0")
+  [[ -S $RT/pulse/native ]] && ARGS+=(-v "$RT/pulse/native:/run/user/$UID_/pulse/native" -e "PULSE_SERVER=unix:/run/user/$UID_/pulse/native")
+  # display
+  [[ -n ${WAYLAND_DISPLAY:-} && -S $RT/$WAYLAND_DISPLAY ]] && ARGS+=(-v "$RT/$WAYLAND_DISPLAY:/run/user/$UID_/$WAYLAND_DISPLAY" -e "WAYLAND_DISPLAY=$WAYLAND_DISPLAY")
+  if [[ -n ${DISPLAY:-} ]]; then
+    ARGS+=(-v /tmp/.X11-unix:/tmp/.X11-unix:ro -e "DISPLAY=$DISPLAY")
+    [[ -n ${XAUTHORITY:-} && -f $XAUTHORITY ]] && ARGS+=(-v "$XAUTHORITY:/run/user/$UID_/Xauthority:ro" -e "XAUTHORITY=/run/user/$UID_/Xauthority")
+  fi
+  # data partition: read-only, except the exchange folder
+  if [[ -n $DATA_MNT ]]; then
+    ARGS+=(-v "$DATA_MNT:/data:ro")
+    [[ -n $DATA_X ]] && ARGS+=(-v "$DATA_MNT/$DATA_X:/data/$DATA_X")
+  fi
+  echo
+  podman "${ARGS[@]}" "$IMAGE:latest" "${RUNCMD[@]}"
+  RC=$?
+  echo "$(date '+%F %T') $(hostname -s) exit=$RC" >> "$LOGS/sessions.log"
+
+  # keep the offline copy on the disk in sync with the image that just worked
+  ID=$(podman image inspect "$IMAGE:latest" --format '{{.Id}}' 2>/dev/null)
+  if [[ $RC != 125 && -n $ID && $ID != "$(cat "$BACKUP.id" 2>/dev/null)" ]] && command -v zstd >/dev/null; then
+    info "$(m "Aggiorno la copia di riserva dell'immagine sul disco (circa un minuto)…" "Updating the image backup on the disk (about a minute)…")"
+    podman save "$IMAGE:latest" | zstd -T0 -3 -q -o "$BACKUP.tmp" && mv "$BACKUP.tmp" "$BACKUP" && echo "$ID" > "$BACKUP.id"
+  fi
+fi
+
+# ─────────────── 7. requests from the maintenance menu (exit codes) ───────────────
+case $RC in
+  20)  # roll back the image to the previous dated tag
+    PREV=$(podman images --format '{{.Tag}}' "$IMAGE" | grep -E '^[0-9]{8}$' | sort -r | sed -n 2p)
+    if [[ -n $PREV ]]; then podman tag "$IMAGE:$PREV" "$IMAGE:latest" && ok "$(m "Immagine riportata a" "Image rolled back to") $PREV"
+    else warn "$(m "Non c'è una versione precedente su questo PC." "No previous version on this PC.")"; fi ;;
+  21)  # remove vibedrive from this PC
+    podman rmi -f $(podman images -q "$IMAGE") >/dev/null 2>&1
+    "$ROOT/setup-host.sh" --uninstall-shortcut
+    ok "$(m "Immagine, icona e avviso rimossi da questo PC. Podman resta installato." "Image, icon and notification removed from this PC. Podman stays installed.")" ;;
+esac
+
+# keep only the current + previous dated images on this PC
+podman images --format '{{.Tag}}' "$IMAGE" 2>/dev/null | grep -E '^[0-9]{8}$' | sort -r | tail -n +3 | while read -r t; do podman rmi "$IMAGE:$t" >/dev/null 2>&1; done
+podman image prune -f >/dev/null 2>&1
+
+echo
+if ! podman container exists "$NAME"; then
+  echo "  $(m "Sessione chiusa. Prima di staccare il disco, espellilo dal file manager (⏏)." "Session closed. Before unplugging the disk, eject it from the file manager (⏏).")"
+fi
+pause_exit 0

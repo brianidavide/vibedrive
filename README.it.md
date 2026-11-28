@@ -4,7 +4,7 @@
 
 🇬🇧 [README in English](README.md)
 
-> **Stato: in costruzione.** Funzionano la struttura del disco, la preparazione del PC e l'immagine del container. Il prossimo pezzo è il launcher `▶ vibedrive` con il suo menu. Vedi [Tabella di marcia](#tabella-di-marcia).
+> **Stato: giovane ma utilizzabile.** Funzionano la preparazione del disco e del PC, l'immagine del container e il launcher `▶ vibedrive`. Vedi [Tabella di marcia](#tabella-di-marcia) per i prossimi passi.
 
 ---
 
@@ -37,7 +37,7 @@ Usi Claude Code, Codex, Gemini CLI e simili su più PC. Su ogni PC finisci per r
 ```
 DATI  (exFAT, facoltativa)    leggibile da qualsiasi sistema
 VIBE  (LUKS2 + ext4)          al collegamento chiede la password
-├── ▶ vibedrive               doppio clic per partire (in arrivo)
+├── ▶ vibedrive               doppio clic per partire
 ├── setup-host.sh             prepara un PC (installa Podman ecc.)
 ├── vibedrive/                launcher, configurazione, copia di riserva dell'immagine, log
 ├── home/                     → /home/dev nel container
@@ -69,7 +69,11 @@ Installa Podman e il resto con il gestore pacchetti della tua distribuzione, con
 
 ### 3. Lavorare
 
-*Arriva con il launcher:* doppio clic su `▶ vibedrive` e vedi un riepilogo (PC pronto? immagine aggiornata? CLI aggiornate?). Poi scegli la CLI AI e il progetto. La prima volta una procedura guidata chiede quali CLI AI installare sul disco e ti accompagna nei login.
+Doppio clic su `▶ vibedrive` (il file manager può chiedere se *eseguirlo*: rispondi sì). Vedi un riepilogo (PC pronto? immagine aggiornata? launcher aggiornato? spazio sul disco?). Se il PC non è ancora preparato, si offre di farlo lui.
+
+La prima volta una procedura guidata chiede quali CLI AI e strumenti installare sul disco (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), configura git e GitHub e ti accompagna nei login. Poi: scegli la CLI, scegli il progetto (o ne crei uno, o lo cloni da GitHub) e lavori. Quando la CLI termina torni al menu. Se riapri `▶ vibedrive` mentre è già aperto, ottieni una seconda sessione nello stesso container.
+
+L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): per aggiungerne una basta una riga.
 
 ## Come funzionano gli aggiornamenti
 
@@ -94,9 +98,9 @@ Fai un fork del repository e modifica `image/Containerfile`: la GitHub Action pu
 - [x] Preparazione del disco (`prepare-disk.sh`)
 - [x] Preparazione e controlli del PC (`setup-host.sh`)
 - [x] Immagine del container con build settimanale, test e pubblicazione
-- [ ] Launcher `▶ vibedrive`: riepilogo, menu CLI e progetti, menu manutenzione
-- [ ] Primo avvio guidato: scelta delle CLI AI, login guidati, aggiornamento giornaliero con rollback
-- [ ] Copia di riserva dell'immagine sul disco
+- [x] Launcher `▶ vibedrive`: riepilogo, menu CLI e progetti, menu manutenzione
+- [x] Primo avvio guidato: scelta delle CLI AI, login guidati, aggiornamento giornaliero con rollback
+- [x] Copia di riserva dell'immagine sul disco
 - [ ] Strumenti per i test "personas" (schermo virtuale, screenshot, input, video), Wine
 - [ ] Container annidati (progetti docker-compose) e build per distribuzione
 - [ ] Prova "PC pulito" seguendo solo il README

@@ -4,7 +4,7 @@
 
 🇮🇹 [Leggimi in italiano](README.it.md)
 
-> **Status: work in progress.** The disk layout, the host setup and the container image work. The `▶ vibedrive` launcher with its menu is coming next. See [Roadmap](#roadmap).
+> **Status: early but usable.** Disk preparation, host setup, the container image and the `▶ vibedrive` launcher work. See [Roadmap](#roadmap) for what's next.
 
 ---
 
@@ -37,7 +37,7 @@ You use Claude Code, Codex, Gemini CLI and friends across several machines. On e
 ```
 DATA  (exFAT, optional)       readable from any OS
 VIBE  (LUKS2 + ext4)          asks for the password when plugged in
-├── ▶ vibedrive               double-click to start (coming soon)
+├── ▶ vibedrive               double-click to start
 ├── setup-host.sh             prepares a PC (installs Podman etc.)
 ├── vibedrive/                launcher, config, offline image backup, logs
 ├── home/                     → /home/dev in the container
@@ -69,7 +69,11 @@ It installs Podman and friends with your distro's package manager, sets up rootl
 
 ### 3. Work
 
-*Coming with the launcher:* double-click `▶ vibedrive` and you get a status summary (PC ready? image up to date? CLIs updated?). Then you pick your AI CLI and your project. The first time, a guided setup asks which AI CLIs to install on the disk and walks you through the logins.
+Double-click `▶ vibedrive` (your file manager may ask whether to *run* it: say yes). You get a status summary (PC ready? image up to date? launcher up to date? disk space?). If the PC isn't prepared yet, it offers to do it for you.
+
+The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), sets up git and GitHub, and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu. Opening `▶ vibedrive` again while it's running gives you a second session in the same container.
+
+The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): add a line to add one.
 
 ## How updates work
 
@@ -94,9 +98,9 @@ Fork the repository, edit `image/Containerfile`, and the workflow publishes the 
 - [x] Disk preparation (`prepare-disk.sh`)
 - [x] Host preparation and checks (`setup-host.sh`)
 - [x] Container image, weekly build + smoke test + publish
-- [ ] `▶ vibedrive` launcher: status summary, CLI and project menu, maintenance menu
-- [ ] First-run wizard: choose the AI CLIs, guided logins, daily auto-update with rollback
-- [ ] Offline image backup on the disk
+- [x] `▶ vibedrive` launcher: status summary, CLI and project menu, maintenance menu
+- [x] First-run wizard: choose the AI CLIs, guided logins, daily auto-update with rollback
+- [x] Offline image backup on the disk
 - [ ] Persona testing toolkit (virtual display, screenshots, input, video), Wine
 - [ ] Nested containers (docker-compose projects) and per-distro builds
 - [ ] "Fresh PC" test following only the README

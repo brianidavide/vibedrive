@@ -44,3 +44,21 @@ start_log() {  # start_log /path/to/file.log
   mkdir -p "$(dirname "$VD_LOG")"
   exec > >(tee >(sed -u 's/\x1b\[[0-9;]*m//g' >> "$VD_LOG")) 2>&1
 }
+
+# open_terminal command... → re-run a command inside a new terminal window (never returns)
+open_terminal() {
+  local t pref=auto
+  case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) pref=konsole ;; *GNOME*) pref=kgx ;; esac
+  for t in $pref konsole kgx gnome-terminal ptyxis kitty alacritty foot wezterm xfce4-terminal xterm; do
+    command -v "$t" >/dev/null 2>&1 || continue
+    case $t in
+      konsole|alacritty|xterm) exec "$t" -e "$@" ;;
+      kgx|gnome-terminal|ptyxis) exec "$t" -- "$@" ;;
+      kitty|foot) exec "$t" "$@" ;;
+      wezterm) exec wezterm start -- "$@" ;;
+      xfce4-terminal) exec xfce4-terminal -x "$@" ;;
+    esac
+  done
+  notify-send -a vibedrive vibedrive "$(m "Non trovo nessun terminale installato." "No terminal emulator found.")" 2>/dev/null
+  exit 1
+}

@@ -27,7 +27,7 @@ Usi Claude Code, Codex, Gemini CLI e simili su più PC. Su ogni PC finisci per r
 
 | Livello | Dove | Cosa | Viaggia con te? |
 |---|---|---|---|
-| **Immagine** | su ogni PC, scaricata da `ghcr.io/brianidavide/vibedrive` | strumenti di sistema uguali per tutti: git, gh, compilatori, Python/Go/Rust/Node, mise, Qt 6, Chrome (con uBlock Origin Lite), Wine, Podman, schermi virtuali e registrazione | non serve: è uguale ovunque |
+| **Immagine** | su ogni PC, scaricata da `ghcr.io/brianidavide/vibedrive` | strumenti di sistema uguali per tutti: git, gh, compilatori, Python/Go/Rust/Node, mise, Qt 6, Chrome (con uBlock Origin Lite e Privacy Badger), Wine, Podman, schermi virtuali e registrazione | non serve: è uguale ovunque |
 | **`home/`** | sul disco (cifrato) | le CLI AI che scegli *tu*, gli strumenti che cambiano spesso (es. wrangler), **tutti i login**, **le memorie degli agenti** (`~/.claude`, `~/.codex`…), le impostazioni | ✅ |
 | **`projects/`** | sul disco (cifrato) | i tuoi repository e i loro `.env` | ✅ |
 | **DATI** | sul disco, exFAT *non cifrato* (facoltativa) | archivio e scambio file con Windows/macOS. Nel container è in sola lettura, tranne la cartella `scambio/` | ✅ |
@@ -86,7 +86,7 @@ L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedr
 ## Link e pubblicità
 
 - **I link** aperti dal container (login, `gh`…) vengono scritti nel terminale: con Ctrl+clic si aprono nel browser del PC, dove sei già collegato.
-- **La pubblicità** è bloccata in due modi: nel Chrome del container c'è già uBlock Origin Lite, e una lista di circa 80.000 domini di pubblicità e tracciamento ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) è bloccata per tutti i programmi del container, compresi browser headless e scraper. Si spegne da ⚙ Manutenzione quando devi provare analytics o annunci del tuo sito.
+- **La pubblicità** è bloccata in due modi: nel Chrome del container ci sono già uBlock Origin Lite e Privacy Badger della EFF, e una lista di circa 80.000 domini di pubblicità e tracciamento ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) è bloccata per tutti i programmi del container, compresi browser headless e scraper. Si spegne da ⚙ Manutenzione quando devi provare analytics o annunci del tuo sito.
 
 ## Sicurezza
 

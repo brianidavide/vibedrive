@@ -61,12 +61,14 @@ RUN useradd -m aurbuild \
  && rm -rf /var/cache/pacman/pkg/*
 
 # ── ad blocking ──
-# 1. uBlock Origin Lite preinstalled in Chrome (from the Chrome Web Store on first start; can be turned off per site).
+# 1. uBlock Origin Lite and EFF Privacy Badger preinstalled in Chrome (from the Chrome Web Store on first start;
+#    both can be turned off per site).
 # 2. A system-wide list of ad/tracker domains (StevenBlack hosts), for headless Chrome, scrapers and every other tool.
 #    It is copied into /etc/hosts at start by the vibedrive menu, and can be switched off from ⚙ Maintenance.
 RUN mkdir -p /etc/opt/chrome/policies/managed /usr/share/vibedrive \
- && printf '%s\n' '{ "ExtensionSettings": { "ddkjiahejlhfcafbddmgiahcphecmpfh": {' \
-      '  "installation_mode": "normal_installed", "update_url": "https://clients2.google.com/service/update2/crx" } } }' \
+ && printf '%s\n' '{ "ExtensionSettings": {' \
+      '  "ddkjiahejlhfcafbddmgiahcphecmpfh": { "installation_mode": "normal_installed", "update_url": "https://clients2.google.com/service/update2/crx" },' \
+      '  "pkehgijcmpdhfbdbbnkijodmdjhbjlgp": { "installation_mode": "normal_installed", "update_url": "https://clients2.google.com/service/update2/crx" } } }' \
       > /etc/opt/chrome/policies/managed/vibedrive-adblock.json \
  && curl -fsSL https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
       | awk '$1=="0.0.0.0" && $2!="0.0.0.0" {print "0.0.0.0 " $2}' > /usr/share/vibedrive/adblock.hosts \

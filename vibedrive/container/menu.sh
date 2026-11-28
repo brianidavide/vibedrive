@@ -45,27 +45,62 @@ install_ids() {  # install_ids id...
   npm install -g --no-fund --no-audit "${pk[@]}"
 }
 
-choose_ids() {  # interactive multi-select; prints chosen ids
-  local opts=() pre=() id line
-  for id in "${IDS[@]}"; do
-    line="${NAME[$id]} — ${DESC[$id]}$( [[ ${KIND[$id]} == tool ]] && m " [strumento]" " [tool]")"
-    opts+=("$line")
-    if [[ -f $SELECTED ]]; then grep -qx "$id" "$SELECTED" && pre+=("$line")
-    else [[ $id == claude || $id == codex ]] && pre+=("$line"); fi
+yesno() { gum confirm --no-show-help --affirmative "$(m "Sì" "Yes")" --negative "No" "$@"; }
+col() { printf '%s%*s %s' "$1" $(( $2 - ${#1} )) '' "$3"; }   # col text width rest: aligned columns (counts characters, not bytes)
+pause() { echo; read -rsp "  $(m "Premi Invio per continuare…" "Press Enter to continue…")"; echo; }
+
+pick_from() {  # pick_from "question" id... → multi-select, prints the chosen ids (fails on Esc)
+  local q=$1; shift
+  local opts=() pre=() id label
+  for id in "$@"; do
+    label=$(col "${NAME[$id]}" 12 "${DESC[$id]}"); label=${label//,/ }; label=${label//|/ }
+    opts+=("$label|$id")
+    if [[ -f $SELECTED ]]; then grep -qx "$id" "$SELECTED" && pre+=("$label")
+    else [[ $id == claude || $id == codex ]] && pre+=("$label"); fi
   done
-  local IFS=$'\n'
-  local picked; picked=$(gum choose --no-limit --height 15 \
-    --header "$(m "Cosa vuoi sul disco? (spazio = seleziona, invio = conferma)" "What do you want on the disk? (space = select, enter = confirm)")" \
-    --selected="$(IFS=,; echo "${pre[*]}")" "${opts[@]}") || return 1
-  for id in "${IDS[@]}"; do grep -qF "${NAME[$id]} — " <<<"$picked" && echo "$id"; done
+  gum choose --no-limit --no-show-help --height 15 --label-delimiter "|" \
+    --header "$q"$'\n'"$(m "↑↓ muoviti · SPAZIO seleziona/toglie · INVIO conferma" "↑↓ move · SPACE select/unselect · ENTER confirm")" \
+    --selected="$(IFS=,; echo "${pre[*]}")" "${opts[@]}"
+}
+
+choose_ids() {  # step 1: AI assistants, step 2: optional extra tools. Prints the chosen ids.
+  local ai=() tools=() id chosen extra=""
+  for id in "${IDS[@]}"; do if [[ ${KIND[$id]} == ai ]]; then ai+=("$id"); else tools+=("$id"); fi; done
+  while true; do
+    chosen=$(pick_from "$(m "Quali assistenti AI vuoi sul disco? Quelli con ✓ verranno installati." "Which AI assistants do you want on the disk? The ones with ✓ will be installed.")" "${ai[@]}") || chosen=""
+    [[ -n $chosen ]] && break
+    gum confirm --no-show-help --affirmative "$(m "Torna alla scelta" "Back to the list")" --negative "$(m "Va bene così" "That's fine")" \
+      "$(m "Non hai scelto nessun assistente AI: senza, vibedrive è solo un terminale." "You picked no AI assistant: without one, vibedrive is just a terminal.")" || break
+  done
+  if (( ${#tools[@]} )); then
+    extra=$(pick_from "$(m "Strumenti extra, facoltativi. Se non sai cosa sono, premi solo INVIO." "Optional extra tools. If you don't know what they are, just press ENTER.")" "${tools[@]}") || extra=""
+  fi
+  printf '%s\n' $chosen $extra
+}
+
+change_selection() {  # re-run the choice, install what's new, remove what's gone
+  local new old id add=() rem=()
+  new=$(choose_ids); old=$(selected_ids)
+  for id in $new; do grep -qx "$id" <<<"$old" || add+=("$id"); done
+  for id in $old; do grep -qx "$id" <<<"$new" || rem+=("$id"); done
+  for id in "${rem[@]}"; do npm uninstall -g "${PKG[$id]}"; done
+  install_ids "${add[@]}" || { install_failed; return; }
+  printf '%s\n' $new > "$SELECTED"
+  (( ${#add[@]} )) && do_logins "${add[@]}"
+}
+
+install_failed() {
+  echo; gum style --foreground 1 "$(m "L'installazione non è riuscita (controlla la connessione). Riprova da ⚙ Manutenzione → Installa / rimuovi." "Installation failed (check the connection). Try again from ⚙ Maintenance → Install / remove.")"
+  pause
 }
 
 do_logins() {  # do_logins id...
   local id
   for id in "$@"; do
     installed "$id" || continue
-    if gum confirm "$(m "Fare adesso il login per ${NAME[$id]}?" "Log in to ${NAME[$id]} now?")"; then
-      echo; gum style --faint "$(m "Comando" "Command"): ${LOGIN[$id]}   ($(m "per uscire, quando hai finito: Ctrl+C o /exit" "to leave when done: Ctrl+C or /exit"))"
+    echo
+    if yesno "$(m "Collegare adesso ${NAME[$id]} al tuo account? (si fa una volta sola: il login resta sul disco)" "Connect ${NAME[$id]} to your account now? (only once: the login stays on the disk)")"; then
+      echo; gum style --faint "$(m "Segui le istruzioni a schermo (spesso si apre il browser). Quando hai finito esci con /exit o Ctrl+C e torni qui." "Follow the instructions on screen (often a browser opens). When done, leave with /exit or Ctrl+C to come back here.")"
       (cd /workspace && eval "${LOGIN[$id]}")
     fi
   done
@@ -73,7 +108,8 @@ do_logins() {  # do_logins id...
 
 setup_git_and_github() {
   if ! gh auth status >/dev/null 2>&1; then
-    if gum confirm "$(m "GitHub: fare il login adesso? (serve per clonare e pubblicare i progetti)" "GitHub: log in now? (needed to clone and push projects)")"; then
+    echo
+    if yesno "$(m "Collegare GitHub? Serve per scaricare e salvare online i tuoi progetti. Se non hai un account GitHub, rispondi No." "Connect GitHub? It's used to download and save your projects online. If you have no GitHub account, answer No.")"; then
       gh auth login --hostname github.com --git-protocol https --web
     fi
   fi
@@ -95,13 +131,29 @@ setup_git_and_github() {
 
 first_run() {
   header
-  gum style --bold "$(m "Benvenuto! Primo avvio: scegliamo cosa installare sul disco." "Welcome! First start: let's choose what to install on the disk.")"
-  gum style --faint "$(m "Tutto finisce in home/ sul disco cifrato: programmi, login e memorie viaggiano con te." "Everything goes to home/ on the encrypted disk: programs, logins and memories travel with you.")"
+  gum style --bold "$(m "Benvenuto! È il primo avvio di questo disco." "Welcome! This is the first start of this disk.")"
   echo
-  local ids; ids=$(choose_ids) || ids=""
+  gum style "$(m "Ora scegli quali assistenti AI per programmare vuoi usare (Claude Code, Codex…).
+Sono programmi che lavorano nel terminale: tu scrivi cosa vuoi, loro leggono
+e modificano il codice del tuo progetto." "Now choose which AI coding assistants you want to use (Claude Code, Codex…).
+They are programs that work in the terminal: you say what you want, they read
+and change your project's code.")"
+  echo
+  gum style "$(m "• Ognuno è di un'azienda diversa e chiede il suo account o abbonamento:
+  scegli quelli che hai già o che vuoi provare. Nel dubbio, uno basta.
+• Vengono installati sul disco cifrato, insieme ai login e alle loro memorie:
+  li ritrovi uguali su ogni PC.
+• Puoi aggiungerne o toglierne quando vuoi da ⚙ Manutenzione." "• Each one belongs to a different company and needs its own account or plan:
+  pick the ones you already have or want to try. If unsure, one is enough.
+• They are installed on the encrypted disk, with their logins and memories:
+  you find them the same on every PC.
+• You can add or remove them any time from ⚙ Maintenance.")"
+  pause
+  header
+  local ids; ids=$(choose_ids)
   printf '%s\n' $ids > "$SELECTED"
   # shellcheck disable=SC2086
-  install_ids $ids
+  install_ids $ids || install_failed
   date +%F > "$STATE/last-update"
   setup_git_and_github
   # shellcheck disable=SC2086
@@ -191,15 +243,7 @@ maintenance() {
       "← $(m "Indietro" "Back")") || return
     case $c in
       "$(m "Aggiorna ora le CLI" "Update the CLIs now")") rm -f "$STATE/last-update"; start_daily_update; finish_update; show_changes; sleep 2 ;;
-      "$(m "Installa / rimuovi CLI e strumenti" "Install / remove CLIs and tools")")
-        local new old id; new=$(choose_ids) || continue; old=$(selected_ids)
-        local add=() rem=()
-        for id in $new; do grep -qx "$id" <<<"$old" || add+=("$id"); done
-        for id in $old; do grep -qx "$id" <<<"$new" || rem+=("$id"); done
-        for id in "${rem[@]}"; do npm uninstall -g "${PKG[$id]}"; done
-        install_ids "${add[@]}"
-        printf '%s\n' $new > "$SELECTED"
-        (( ${#add[@]} )) && do_logins "${add[@]}" ;;
+      "$(m "Installa / rimuovi CLI e strumenti" "Install / remove CLIs and tools")") header; change_selection ;;
       "$(m "Fai un login" "Log in to something")")
         local opts=("GitHub (gh)"); for id in $(selected_ids); do opts+=("${NAME[$id]}"); done
         local p; p=$(gum choose "${opts[@]}") || continue
@@ -208,9 +252,9 @@ maintenance() {
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")")
-        gum confirm "$(m "Chiudo vibedrive e torno all'immagine precedente?" "Close vibedrive and roll back the image?")" && { finish_update; exit 20; } ;;
+        yesno "$(m "Chiudo vibedrive e torno all'immagine precedente?" "Close vibedrive and roll back the image?")" && { finish_update; exit 20; } ;;
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")")
-        gum confirm "$(m "Tolgo immagine, icona e avviso da questo PC? Il disco non viene toccato." "Remove image, icon and notification from this PC? The disk is not touched.")" && { finish_update; exit 21; } ;;
+        yesno "$(m "Tolgo immagine, icona e avviso da questo PC? Il disco non viene toccato." "Remove image, icon and notification from this PC? The disk is not touched.")" && { finish_update; exit 21; } ;;
       *) return ;;
     esac
   done
@@ -221,7 +265,8 @@ pick_project() {  # prints the chosen directory
   local NEW CLONE dirs=() d
   NEW="＋ $(m "Nuovo progetto…" "New project…")"; CLONE="⬇ $(m "Clona da GitHub…" "Clone from GitHub…")"
   while IFS= read -r d; do dirs+=("$(basename "$d")"); done < <(find /workspace -mindepth 1 -maxdepth 1 -type d -not -name '.*' -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
-  local p; p=$(gum filter --height 15 --placeholder "$(m "Scegli il progetto (scrivi per cercare)" "Pick the project (type to search)")" \
+  local p; p=$(gum filter --height 15 --header "$(m "In quale progetto? (scrivi per cercare · ↑↓ · INVIO)" "Which project? (type to search · ↑↓ · ENTER)")" \
+    --placeholder "$(m "cerca…" "search…")" \
     "${dirs[@]}" "$NEW" "$CLONE" "/workspace") || return 1
   case $p in
     "$NEW")
@@ -253,24 +298,30 @@ trap 'finish_update' EXIT
 while true; do
   header
   show_changes
-  opts=(); for id in $(selected_ids); do [[ ${KIND[$id]} == ai ]] && installed "$id" && opts+=("${NAME[$id]}"); done
-  SHELL_L="Shell"; MAINT_L="⚙ $(m "Manutenzione" "Maintenance")"; EXIT_L="✕ $(m "Esci" "Exit")"
-  choice=$(gum choose --height 15 --header "$(m "Con cosa vuoi lavorare?" "What do you want to work with?")" \
-    "${opts[@]}" "$SHELL_L" "$MAINT_L" "$EXIT_L") || choice=$EXIT_L
+  opts=(); n_ai=0
+  for id in $(selected_ids); do
+    [[ ${KIND[$id]} == ai ]] && installed "$id" && { opts+=("$(col "${NAME[$id]}" 16 "$(m "assistente AI" "AI assistant")")|$id"); ((n_ai++)); }
+  done
+  (( n_ai )) || opts+=("$(col "+ $(m "Assistente AI" "AI assistant")" 16 "$(m "non ne hai ancora: installane uno" "you have none yet: install one")")|add")
+  opts+=("$(col "$(m "Terminale" "Terminal")" 16 "$(m "comandi a mano nel progetto, senza AI" "type commands yourself, no AI")")|shell"
+         "$(col "⚙ $(m "Manutenzione" "Maintenance")" 16 "$(m "aggiungi/togli assistenti · login · aggiornamenti" "add/remove assistants · logins · updates")")|maint"
+         "✕ $(m "Esci" "Exit")|exit")
+  choice=$(gum choose --height 15 --no-show-help --label-delimiter "|" \
+    --header "$(m "Cosa vuoi aprire? Dopo scegli il progetto." "What do you want to open? Then you pick the project.")"$'\n'"$(m "↑↓ muoviti · INVIO conferma" "↑↓ move · ENTER confirm")" \
+    "${opts[@]}") || choice=exit
   case $choice in
-    "$EXIT_L") break ;;
-    "$MAINT_L") maintenance; continue ;;
+    exit) break ;;
+    maint) maintenance; continue ;;
+    add) header; change_selection; continue ;;
   esac
   dir=$(pick_project) || continue
   [[ -d $dir ]] || continue
   clear
-  if [[ $choice == "$SHELL_L" ]]; then
+  if [[ $choice == shell ]]; then
     gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
     (cd "$dir" && bash -i)
   else
-    for id in "${IDS[@]}"; do
-      if [[ ${NAME[$id]} == "$choice" ]]; then (cd "$dir" && "${CMD[$id]}"); break; fi
-    done
+    (cd "$dir" && "${CMD[$choice]}")
   fi
 done
 finish_update

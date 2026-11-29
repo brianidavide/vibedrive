@@ -85,6 +85,7 @@ pkg_install() {
 REQS=(
   "podman|podman podman podman podman|Podman (motore dei container)|Podman (container engine)"
   "crun|crun crun crun crun|crun (avvio dei container)|crun (container runtime)"
+  "catatonit|catatonit catatonit catatonit catatonit|catatonit (spegne vibedrive quando chiudi la finestra)|catatonit (stops vibedrive when you close the window)"
   "pasta|passt passt passt passt|pasta (rete dei container)|pasta (container networking)"
   "newuidmap|shadow uidmap shadow-utils shadow|newuidmap (container senza root)|newuidmap (rootless containers)"
   "zstd|zstd zstd zstd zstd|zstd (copia di riserva dell'immagine)|zstd (offline image backup)"
@@ -93,7 +94,7 @@ REQS=(
   "notify-send|libnotify libnotify-bin libnotify libnotify-tools|notify-send (notifiche sul desktop)|notify-send (desktop notifications)"
 )
 fam_idx() { case $FAMILY in arch) echo 1;; debian) echo 2;; fedora) echo 3;; suse) echo 4;; esac; }
-have_cmd() { command -v "$1" >/dev/null 2>&1 || [[ -x /usr/sbin/$1 || -x /sbin/$1 ]]; }
+have_cmd() { command -v "$1" >/dev/null 2>&1 || [[ -x /usr/sbin/$1 || -x /sbin/$1 || -x /usr/libexec/podman/$1 || -x /usr/lib/podman/$1 || -x /usr/libexec/$1/$1 ]]; }
 
 # ─────────────────────────── uninstall shortcuts ───────────────────────────
 if [[ $MODE == uninstall ]]; then
@@ -118,7 +119,7 @@ info "Log: $VD_LOG"
 title "1. $(m "Programmi necessari" "Required programs")"
 if [[ -z $FAMILY ]]; then
   ko "$(m "Distribuzione '${PRETTY_NAME:-$ID}' non supportata in automatico." "Distribution '${PRETTY_NAME:-$ID}' is not supported automatically.")"
-  hint "$(m "Installa a mano" "Install manually"): podman crun passt uidmap zstd exfatprogs cryptsetup libnotify"
+  hint "$(m "Installa a mano" "Install manually"): podman crun catatonit passt uidmap zstd exfatprogs cryptsetup libnotify"
 fi
 MISSING=()
 for r in "${REQS[@]}"; do

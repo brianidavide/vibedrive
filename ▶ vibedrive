@@ -151,7 +151,15 @@ if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.S
   podman exec -it "${ENVV[@]}" "$NAME" "${RUNCMD[@]}"; RC=$?
 else
   podman rm -f "$NAME" >/dev/null 2>&1
-  ARGS=(run -it --rm --name "$NAME" --hostname vibedrive
+  # --init: a tiny init (catatonit) as PID 1 passes the hang-up signal on to the menu, so closing the
+  # terminal window really stops the container. Without it PID 1 ignores the signal and the container
+  # (and the AI CLI inside it) keeps running in the background.
+  INIT=()
+  for c in /usr/libexec/podman/catatonit /usr/lib/podman/catatonit /usr/libexec/catatonit/catatonit /usr/local/libexec/podman/catatonit; do
+    [[ -x $c ]] && INIT=(--init) && break
+  done
+  (( ${#INIT[@]} )) || warn "$(m "Manca catatonit: chiudendo la finestra vibedrive resta acceso. Esci dal menu (✕ Esci) oppure rilancia setup-host.sh." "catatonit is missing: closing the window leaves vibedrive running. Quit from the menu (✕ Quit) or run setup-host.sh again.")"
+  ARGS=(run -it --rm "${INIT[@]}" --name "$NAME" --hostname vibedrive
     --userns=keep-id --passwd-entry "dev:*:$UID_:$GID_:vibedrive:/home/dev:/bin/bash"
     --security-opt label=disable --network host --shm-size=2g
     -e HOME=/home/dev -e USER=dev -e "XDG_RUNTIME_DIR=/run/user/$UID_" "${ENVV[@]}"

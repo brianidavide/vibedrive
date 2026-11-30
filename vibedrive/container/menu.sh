@@ -20,10 +20,11 @@ CUR=""                              # project of this session (from the launcher
 grep -qs 'vibedrive/container/env.sh' "$HOME/.bashrc" || echo '[ -f /opt/vibedrive/container/env.sh ] && . /opt/vibedrive/container/env.sh' >> "$HOME/.bashrc"
 
 # ── catalog ──
-declare -A KIND NAME PKG CMD LOGIN DESC; IDS=(); ALLOW=()
-while IFS=$'\t' read -r id kind name pkg cmd login dit den scripts; do
+declare -A KIND NAME PKG CMD LOGIN DESC FLAGS; IDS=(); ALLOW=()
+while IFS=$'\t' read -r id kind name pkg cmd login dit den scripts flags; do
   [[ -z $id || $id == \#* ]] && continue
   IDS+=("$id"); KIND[$id]=$kind; NAME[$id]=$name; PKG[$id]=$pkg; CMD[$id]=$cmd; LOGIN[$id]=$login
+  [[ -n $flags && $flags != - ]] && FLAGS[$id]=$flags || FLAGS[$id]=""
   DESC[$id]=$(m "$dit" "$den")
   [[ -n $scripts && $scripts != - ]] && ALLOW+=("--allow-scripts=$scripts")
 done < "$VD/container/catalog.tsv"
@@ -361,7 +362,8 @@ run_tool() {  # run_tool id|shell dir
     gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
     (cd "$dir" && bash -i); return
   fi
-  t0=$SECONDS; (cd "$dir" && "${CMD[$t]}"); rc=$?
+  t0=$SECONDS; local -a fl; read -ra fl <<<"${FLAGS[$t]}"
+  (cd "$dir" && "${CMD[$t]}" "${fl[@]}"); rc=$?
   if (( rc != 0 && SECONDS - t0 < 10 )); then
     echo; gum style --foreground 1 "$(m "${NAME[$t]} si è chiuso subito con un errore (vedi sopra). Prova ⚙ Manutenzione → Aggiorna ora le CLI; se non basta, segnala l'errore." "${NAME[$t]} closed right away with an error (see above). Try ⚙ Maintenance → Update the CLIs now.")"
     pause

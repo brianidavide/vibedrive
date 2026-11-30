@@ -1,9 +1,9 @@
 # vibedrive catalog: AI CLIs and tools that can be installed on the disk (in home/, via npm).
-# Columns (TAB separated): id	kind(ai|tool)	name	npm package	command	login command	description it	description en	npm packages allowed to run install scripts (comma list, - for none)
+# Columns (TAB separated): id	kind(ai|tool)	name	npm package	command	login command	description it	description en	npm packages allowed to run install scripts (comma list, - for none)	flags added when launching from the menu (- for none; the container is the sandbox, so agents run without asking)
 # To add one: append a line and open the maintenance menu → "Install / remove".
-claude	ai	Claude Code	@anthropic-ai/claude-code	claude	claude	di Anthropic · serve un abbonamento Claude (Pro/Max) o una chiave API	by Anthropic · needs a Claude plan (Pro/Max) or an API key	@anthropic-ai/claude-code
-codex	ai	Codex	@openai/codex	codex	codex login	di OpenAI · serve un abbonamento ChatGPT o una chiave API	by OpenAI · needs a ChatGPT plan or an API key	-
-gemini	ai	Gemini CLI	@google/gemini-cli	gemini	gemini	di Google · basta un account Google (c'è una quota gratuita)	by Google · a Google account is enough (has a free quota)	@github/keytar,node-pty
-qwen	ai	Qwen Code	@qwen-code/qwen-code	qwen	qwen	di Alibaba · account Qwen o chiave API	by Alibaba · Qwen account or API key	@qwen-code/audio-capture
-opencode	ai	OpenCode	opencode-ai	opencode	opencode auth login	open source · usa i modelli di vari fornitori con le loro chiavi	open source · uses many providers' models with their keys	opencode-ai
-wrangler	tool	wrangler	wrangler	wrangler	wrangler login	pubblica siti e app su Cloudflare · serve un account Cloudflare	deploys sites and apps to Cloudflare · needs a Cloudflare account	esbuild,workerd
+claude	ai	Claude Code	@anthropic-ai/claude-code	claude	claude	di Anthropic · serve un abbonamento Claude (Pro/Max) o una chiave API	by Anthropic · needs a Claude plan (Pro/Max) or an API key	@anthropic-ai/claude-code	--dangerously-skip-permissions
+codex	ai	Codex	@openai/codex	codex	codex login	di OpenAI · serve un abbonamento ChatGPT o una chiave API	by OpenAI · needs a ChatGPT plan or an API key	-	--dangerously-bypass-approvals-and-sandbox
+gemini	ai	Gemini CLI	@google/gemini-cli	gemini	gemini	di Google · basta un account Google (c'è una quota gratuita)	by Google · a Google account is enough (has a free quota)	@github/keytar,node-pty	--yolo
+qwen	ai	Qwen Code	@qwen-code/qwen-code	qwen	qwen	di Alibaba · account Qwen o chiave API	by Alibaba · Qwen account or API key	@qwen-code/audio-capture	--yolo
+opencode	ai	OpenCode	opencode-ai	opencode	opencode auth login	open source · usa i modelli di vari fornitori con le loro chiavi	open source · uses many providers' models with their keys	opencode-ai	-
+wrangler	tool	wrangler	wrangler	wrangler	wrangler login	pubblica siti e app su Cloudflare · serve un account Cloudflare	deploys sites and apps to Cloudflare · needs a Cloudflare account	esbuild,workerd	-

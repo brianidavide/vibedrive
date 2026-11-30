@@ -370,12 +370,28 @@ run_tool() {  # run_tool id|shell dir
   fi
 }
 
+# Turn off the CLIs' own self-updaters (see env.sh for why); these ones only have a setting in their config file.
+json_set() {  # json_set file jq-filter: edit a JSON settings file in place, leave it alone if it isn't plain JSON
+  local f=$1 tmp; mkdir -p "$(dirname "$f")"; [[ -s $f ]] || echo '{}' > "$f"
+  tmp=$(jq "$2" "$f" 2>/dev/null) && [[ $tmp != "$(cat "$f")" ]] && printf '%s\n' "$tmp" > "$f"
+}
+no_self_update() {
+  local c="$HOME/.codex/config.toml"
+  mkdir -p "$HOME/.codex"; touch "$c"
+  if ! grep -qs '^check_for_update_on_startup' "$c"; then   # top-level key: must come before any [table]
+    { echo 'check_for_update_on_startup = false'; cat "$c"; } > "$c.tmp" && cat "$c.tmp" > "$c"; rm -f "$c.tmp"
+  fi
+  json_set "$HOME/.gemini/settings.json" '.general.enableAutoUpdate = false | .general.enableAutoUpdateNotification = false'
+  json_set "$HOME/.qwen/settings.json" '.general.enableAutoUpdate = false'
+}
+
 resolve_cli() {  # resolve_cli name → id (by id or command name)
   local id; for id in "${IDS[@]}"; do [[ $1 == "$id" || $1 == "${CMD[$id]}" ]] && { echo "$id"; return; }; done
 }
 
 # ── main ──
 adblock_apply
+no_self_update
 [[ -f $SELECTED ]] || first_run
 start_daily_update
 trap 'finish_update' EXIT

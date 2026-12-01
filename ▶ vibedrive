@@ -15,6 +15,18 @@ SELF="$ROOT/$(basename "$0")"
 # Always run inside a terminal (double-click from a file manager has none)
 if [[ ! -t 0 || ! -t 1 ]]; then export VIBEDRIVE_OWN_TERM=1; open_terminal "$SELF" "$@"; fi
 
+# Window title = the project you're on (the menu sets it). Konsole ignores titles set by programs unless its
+# tab title format contains %w: switch this tab to %w while vibedrive runs, then put the old format back.
+if [[ -n ${KONSOLE_DBUS_SERVICE:-} && -n ${KONSOLE_DBUS_SESSION:-} ]] && command -v busctl >/dev/null; then
+  konsole_fmt() { busctl --user call "$KONSOLE_DBUS_SERVICE" "$KONSOLE_DBUS_SESSION" org.kde.konsole.Session "$@" 2>/dev/null; }
+  OLD_FMT=${VD_KONSOLE_FMT:-$(konsole_fmt tabTitleFormat i 0 | sed -n 's/^s "\(.*\)"$/\1/p')}
+  export VD_KONSOLE_FMT=$OLD_FMT   # survives the launcher re-starting itself after an update
+  if [[ -n $OLD_FMT ]] && konsole_fmt setTabTitleFormat is 0 '%w' >/dev/null; then
+    trap 'konsole_fmt setTabTitleFormat is 0 "$OLD_FMT" >/dev/null' EXIT
+  fi
+fi
+printf '\e]0;vibedrive\a'
+
 NO_UPDATE=0; WANT_CLI=""
 for a in "$@"; do case $a in --no-update) NO_UPDATE=1 ;; -*) ;; *) WANT_CLI=$a ;; esac; done
 [[ $EUID -ne 0 ]] || die "$(m "Non avviarlo come root." "Don't run it as root.")"

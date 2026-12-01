@@ -355,9 +355,14 @@ pick_project() {  # prints the chosen directory
   esac
 }
 
+# Window title = the project you're on (Konsole shows it because the launcher starts it with tab title format %w).
+set_title() { printf '\e]0;%s\a' "$*" > /dev/tty 2>/dev/null; }
+menu_title() { if [[ -n $CUR ]]; then set_title "$(basename "$CUR") — vibedrive"; else set_title "vibedrive"; fi; }
+
 run_tool() {  # run_tool id|shell dir
   local t=$1 dir=$2 t0 rc
   clear
+  if [[ $t == shell ]]; then set_title "$(basename "$dir") · $(m "Terminale" "Terminal") — vibedrive"; else set_title "$(basename "$dir") · ${NAME[$t]} — vibedrive"; fi
   if [[ $t == shell ]]; then
     gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
     (cd "$dir" && bash -i); return
@@ -409,6 +414,7 @@ if [[ -n ${VIBEDRIVE_CLI:-} ]]; then
 fi
 
 while true; do
+  menu_title
   header
   show_changes
   opts=(); n_ai=0

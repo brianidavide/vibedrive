@@ -1,0 +1,41 @@
+# Changelog
+
+Versions are dates: `YYYY.MM.DD.N` (N counts the releases of that day). The number lives in
+[`VERSION`](VERSION); the launcher compares it with the one on GitHub and offers to update the
+launcher and scripts on the disk when it is higher. Each version is also a git tag (`v2026.12.01.1`)
+and a GitHub release, created automatically when `VERSION` changes on `main`.
+
+The container image is versioned separately: it is rebuilt every week and tagged with its build date
+on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
+
+## 2026.12.01.1
+
+- **Window title shows the project**: `<project> — vibedrive` in the menu, `<project> · <CLI> — vibedrive`
+  while a CLI runs. Konsole only shows program-set titles with tab title format `%w`, so the launcher
+  switches the current tab to it while vibedrive runs and restores the old format on exit.
+- **AI CLIs no longer update themselves**: their built-in updaters run a plain `npm install -g`, which
+  npm ≥ 11 installs without install scripts, leaving a broken CLI. vibedrive's daily update (with
+  rollback snapshot) is now the only updater.
+- **Menu launches AI CLIs in autonomous mode.**
+
+## 2026.11.29.1
+
+- Closing the terminal window now stops the container (`podman --init`; `setup-host.sh` installs catatonit).
+
+## 2026.11.28.3
+
+- Launcher no longer re-downloads the image at every start (compares the remote digest with all local digests).
+- Web links from the container open in the PC's browser (printed as Ctrl+clickable links).
+- Ads blocked: uBlock Origin Lite in Chrome plus a system-wide ad domain list.
+- Maintenance: guided hardware test (speakers, microphone, screen, GPU).
+
+## 2026.11.28.2
+
+- CLIs that need install scripts (npm ≥ 11) now install correctly; a CLI that fails at start shows a message.
+- New `vibedrive` command on the PC.
+- Clearer first-run wizard and main menu.
+
+## 2026.11.28.1
+
+- First version: disk preparation, PC setup, container image with weekly build, `▶ vibedrive`
+  launcher, in-container menu, first-run wizard and CLI catalog.

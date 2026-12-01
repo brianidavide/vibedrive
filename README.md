@@ -80,8 +80,8 @@ The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive
 ## How updates work
 
 - **Image:** GitHub Actions rebuilds it every week, runs a smoke test, and **publishes only if the test passes**. The launcher pulls new versions in the background, and you can roll back to the previous one.
-- **AI CLIs:** they live in `home/` on the disk and update themselves daily. If an update breaks something, you can roll back.
-- **Launcher and scripts on the disk:** the launcher asks before updating itself.
+- **AI CLIs:** they live in `home/` on the disk and vibedrive updates them once a day (their own self-updaters are turned off). If an update breaks something, you can roll back.
+- **Launcher and scripts on the disk:** versioned in [`VERSION`](VERSION) (`YYYY.MM.DD.N`, see [CHANGELOG.md](CHANGELOG.md)). When GitHub has a higher version, the launcher asks before updating itself and keeps the previous one in `vibedrive/previous/`.
 
 ## Links and ads
 

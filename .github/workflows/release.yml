@@ -1,0 +1,36 @@
+# Checks that launcher/script changes bump VERSION, and when VERSION changes on main creates the
+# git tag v<VERSION> and a GitHub release with that version's CHANGELOG.md section.
+name: release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check VERSION and CHANGELOG
+        run: |
+          if [[ "${{ github.event_name }}" == pull_request ]]; then BASE="${{ github.event.pull_request.base.sha }}"
+          else BASE="${{ github.event.before }}"; fi
+          if [[ -z $BASE || $BASE =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD~1; fi
+          .github/check-version.sh "$BASE"
+
+      - name: Tag and release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(tr -d '[:space:]' < VERSION)
+          if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then echo "v$V already released"; exit 0; fi
+          awk -v h="## $V" '$0==h {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          gh release create "v$V" --target "$GITHUB_SHA" --title "vibedrive $V" --notes-file notes.md

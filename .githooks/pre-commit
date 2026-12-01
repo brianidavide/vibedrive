@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Enable once per clone: git config core.hooksPath .githooks   (skip a check with git commit --no-verify)
+exec "$(git rev-parse --show-toplevel)/.github/check-version.sh"

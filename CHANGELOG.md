@@ -8,6 +8,13 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.03.1
+
+- **AI CLIs no longer crash at random under load**: podman limits a container to 2048 processes and
+  threads by default. A browser driven by an agent (about 20 threads per open tab) plus a few AI CLIs
+  reached it, and from then on every new thread or process failed (`fork: retry: Resource temporarily
+  unavailable`), crashing whichever CLI tried. The limit is now 32768.
+
 ## 2026.12.01.1
 
 - **Window title shows the project**: `<project> — vibedrive` in the menu, `<project> · <CLI> — vibedrive`

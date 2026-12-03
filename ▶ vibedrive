@@ -174,6 +174,9 @@ else
   ARGS=(run -it --rm "${INIT[@]}" --name "$NAME" --hostname vibedrive
     --userns=keep-id --passwd-entry "dev:*:$UID_:$GID_:vibedrive:/home/dev:/bin/bash"
     --security-opt label=disable --network host --shm-size=2g
+    # podman caps a container at 2048 processes+threads by default; a browser driven by an agent (each tab
+    # is ~20 threads) plus a few AI CLIs reach it, and then every new thread/fork fails and the CLIs crash.
+    --pids-limit=32768
     -e HOME=/home/dev -e USER=dev -e "XDG_RUNTIME_DIR=/run/user/$UID_" "${ENVV[@]}"
     --mount "type=tmpfs,destination=/run/user/$UID_,tmpfs-mode=0700,chown=true"
     -v "$ROOT/home:/home/dev" -v "$ROOT/projects:/workspace" -v "$ROOT/vibedrive:/opt/vibedrive:ro"

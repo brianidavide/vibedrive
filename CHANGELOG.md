@@ -8,6 +8,13 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.03.2
+
+- **The higher process limit also reaches a vibedrive that is already open**: opening another window
+  joins the running container, so one started before 2026.12.03.1 kept the old 2048 cap (and kept
+  crashing CLIs) for as long as any window stayed open. The launcher now raises it in place with
+  `podman update`, without stopping the sessions already running.
+
 ## 2026.12.03.1
 
 - **AI CLIs no longer crash at random under load**: podman limits a container to 2048 processes and

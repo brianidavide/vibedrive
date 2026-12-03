@@ -160,6 +160,13 @@ ENVV=(-e "VIBEDRIVE_PROJECT=$PROJ" -e "VIBEDRIVE_CLI=$WANT_CLI" -e "LANG=${LANG:
 
 if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.State.Running}}') == true ]]; then
   echo; info "$(m "vibedrive è già aperto in un'altra finestra: apro un'altra sessione nello stesso container." "vibedrive is already open in another window: opening another session in the same container.")"
+  # a container started by an older launcher keeps podman's 2048 process/thread cap (see --pids-limit below)
+  # for as long as any window stays open: raise it in place, without stopping the sessions already running
+  PL=$(podman inspect "$NAME" --format '{{.HostConfig.PidsLimit}}' 2>/dev/null)
+  if [[ $PL =~ ^[0-9]+$ ]] && (( PL > 0 && PL < 32768 )); then
+    podman update --pids-limit=32768 "$NAME" >/dev/null 2>&1 \
+      || warn "$(m "Non riesco ad alzare il limite di processi del container aperto ($PL): chiudi tutte le finestre vibedrive e riaprilo." "Can't raise the open container's process limit ($PL): close every vibedrive window and start it again.")"
+  fi
   podman exec -it "${ENVV[@]}" "$NAME" "${RUNCMD[@]}"; RC=$?
 else
   podman rm -f "$NAME" >/dev/null 2>&1

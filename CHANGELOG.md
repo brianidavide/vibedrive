@@ -8,6 +8,15 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.05.1
+
+- **Closing one vibedrive window no longer kills the sessions in the others**: the first window's menu
+  was the container's main process, so closing that window (or leaving its menu) stopped the container
+  and every AI CLI running in any other window, even mid-answer. The container now runs in the
+  background and every window is an equal session: closing a window ends only its own session, and the
+  container stops when the last one closes. Image rollback/removal from the menu now waits until the
+  other windows are closed.
+
 ## 2026.12.03.2
 
 - **The higher process limit also reaches a vibedrive that is already open**: opening another window

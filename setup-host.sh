@@ -85,7 +85,7 @@ pkg_install() {
 REQS=(
   "podman|podman podman podman podman|Podman (motore dei container)|Podman (container engine)"
   "crun|crun crun crun crun|crun (avvio dei container)|crun (container runtime)"
-  "catatonit|catatonit catatonit catatonit catatonit|catatonit (spegne vibedrive quando chiudi la finestra)|catatonit (stops vibedrive when you close the window)"
+  "catatonit|catatonit catatonit catatonit catatonit|catatonit (init minimo del container)|catatonit (minimal init for the container)"
   "pasta|passt passt passt passt|pasta (rete dei container)|pasta (container networking)"
   "newuidmap|shadow uidmap shadow-utils shadow|newuidmap (container senza root)|newuidmap (rootless containers)"
   "zstd|zstd zstd zstd zstd|zstd (copia di riserva dell'immagine)|zstd (offline image backup)"

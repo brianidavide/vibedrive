@@ -151,15 +151,40 @@ PROJ=""; HERE=$(pwd -P 2>/dev/null)
 case "$HERE/" in "$ROOT/projects/"?*) PROJ="/workspace/${HERE#"$ROOT/projects/"}" ;; esac
 [[ -n $PROJ ]] && row "📁" "$(m "Progetto" "Project")" "${PROJ#/workspace/}"
 
-# ─────────────── 6. start (or join) the container ───────────────
+# ─────────────── 6. start (or join) the container, then open this window's session ───────────────
+# The container runs in the background (its main process just sleeps) and every window, the first one
+# included, is a session joined with `podman exec`. So closing a window or leaving its menu ends only that
+# window's session; the container stops when the last session ends. (Up to 2026.12.03.2 the first window's
+# menu was the container's main process: closing that window killed the sessions of every other window.)
 NAME="vibedrive"
 MENU=/opt/vibedrive/container/menu.sh
 # advanced/diagnostics: VIBEDRIVE_CMD="..." runs that command in the container instead of the menu
 RUNCMD=(bash "$MENU"); [[ -n ${VIBEDRIVE_CMD:-} ]] && RUNCMD=(bash -lc ". /opt/vibedrive/container/env.sh; $VIBEDRIVE_CMD")
 ENVV=(-e "VIBEDRIVE_PROJECT=$PROJ" -e "VIBEDRIVE_CLI=$WANT_CLI" -e "LANG=${LANG:-en_US.UTF-8}" -e "VIBEDRIVE_LANG=$VD_LANG" -e "TERM=${TERM:-xterm-256color}" -e "COLORTERM=${COLORTERM:-}")
 
-if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.State.Running}}') == true ]]; then
-  echo; info "$(m "vibedrive è già aperto in un'altra finestra: apro un'altra sessione nello stesso container." "vibedrive is already open in another window: opening another session in the same container.")"
+# Each session records its PID (the session leader of its terminal) in the container's runtime dir.
+SESS_DIR='/run/user/$(id -u)/vibedrive-sessions'
+SESS_ID="$(hostname -s)-$$-$RANDOM"
+running() { [[ $(podman inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null) == true ]]; }
+# number of sessions still alive (stale entries are cleaned up)
+live_sessions() {
+  podman exec "$NAME" bash -c 'n=0; for f in '"$SESS_DIR"'/*; do [[ -e $f ]] || continue
+    if kill -0 "$(cat "$f")" 2>/dev/null; then n=$((n+1)); else rm -f "$f"; fi; done; echo $n' 2>/dev/null
+}
+# end this window's session: hang up its menu and the AI CLI running in it (same terminal session)
+end_session() {
+  podman exec "$NAME" bash -c 'f='"$SESS_DIR/$SESS_ID"'; p=$(cat "$f" 2>/dev/null) || exit 0
+    pkill -HUP -s "$p"; sleep 2; pkill -TERM -s "$p"; rm -f "$f"' >/dev/null 2>&1
+}
+# stop the container when no session is left (we are the last window)
+stop_if_last() { running && [[ $(live_sessions) == 0 ]] && podman stop -t 5 "$NAME" >/dev/null 2>&1; }
+# closing the terminal window sends a hang-up: end our session, stop the container if it was the last one
+trap 'trap - HUP TERM; { end_session; stop_if_last; } >/dev/null 2>&1; exit 129' HUP TERM
+
+if running; then
+  if [[ $(live_sessions) =~ ^[1-9] ]]; then
+    echo; info "$(m "vibedrive è già aperto in un'altra finestra: apro un'altra sessione nello stesso container." "vibedrive is already open in another window: opening another session in the same container.")"
+  fi
   # a container started by an older launcher keeps podman's 2048 process/thread cap (see --pids-limit below)
   # for as long as any window stays open: raise it in place, without stopping the sessions already running
   PL=$(podman inspect "$NAME" --format '{{.HostConfig.PidsLimit}}' 2>/dev/null)
@@ -167,18 +192,14 @@ if podman container exists "$NAME" && [[ $(podman inspect "$NAME" --format '{{.S
     podman update --pids-limit=32768 "$NAME" >/dev/null 2>&1 \
       || warn "$(m "Non riesco ad alzare il limite di processi del container aperto ($PL): chiudi tutte le finestre vibedrive e riaprilo." "Can't raise the open container's process limit ($PL): close every vibedrive window and start it again.")"
   fi
-  podman exec -it "${ENVV[@]}" "$NAME" "${RUNCMD[@]}"; RC=$?
 else
   podman rm -f "$NAME" >/dev/null 2>&1
-  # --init: a tiny init (catatonit) as PID 1 passes the hang-up signal on to the menu, so closing the
-  # terminal window really stops the container. Without it PID 1 ignores the signal and the container
-  # (and the AI CLI inside it) keeps running in the background.
+  # --init: a tiny init (catatonit) as PID 1 forwards the stop signal and reaps orphaned processes
   INIT=()
   for c in /usr/libexec/podman/catatonit /usr/lib/podman/catatonit /usr/libexec/catatonit/catatonit /usr/local/libexec/podman/catatonit; do
     [[ -x $c ]] && INIT=(--init) && break
   done
-  (( ${#INIT[@]} )) || warn "$(m "Manca catatonit: chiudendo la finestra vibedrive resta acceso. Esci dal menu (✕ Esci) oppure rilancia setup-host.sh." "catatonit is missing: closing the window leaves vibedrive running. Quit from the menu (✕ Quit) or run setup-host.sh again.")"
-  ARGS=(run -it --rm "${INIT[@]}" --name "$NAME" --hostname vibedrive
+  ARGS=(run -d --rm "${INIT[@]}" --name "$NAME" --hostname vibedrive
     --userns=keep-id --passwd-entry "dev:*:$UID_:$GID_:vibedrive:/home/dev:/bin/bash"
     --security-opt label=disable --network host --shm-size=2g
     # podman caps a container at 2048 processes+threads by default; a browser driven by an agent (each tab
@@ -207,13 +228,25 @@ else
     [[ -n $DATA_X ]] && ARGS+=(-v "$DATA_MNT/$DATA_X:/data/$DATA_X")
   fi
   echo
-  podman "${ARGS[@]}" "$IMAGE:latest" "${RUNCMD[@]}"
-  RC=$?
-  echo "$(date '+%F %T') $(hostname -s) exit=$RC" >> "$LOGS/sessions.log"
+  if ! podman "${ARGS[@]}" "$IMAGE:latest" sleep infinity >/dev/null; then
+    echo "$(date '+%F %T') $(hostname -s) exit=125" >> "$LOGS/sessions.log"
+    echo "  ❌ $(m "Il container non è partito: guarda l'errore qui sopra." "The container did not start: see the error above.")"; pause_exit 1
+  fi
+fi
 
+# this window's session: record its PID, then become the menu (exec keeps the same PID)
+podman exec -it "${ENVV[@]}" "$NAME" bash -c 'd='"$SESS_DIR"'; mkdir -p "$d"; echo $$ > "$d/'"$SESS_ID"'"; exec "$@"' vibedrive "${RUNCMD[@]}"
+RC=$?
+podman exec "$NAME" bash -c 'rm -f '"$SESS_DIR/$SESS_ID" >/dev/null 2>&1
+echo "$(date '+%F %T') $(hostname -s) exit=$RC" >> "$LOGS/sessions.log"
+if [[ $(live_sessions) =~ ^[1-9] ]]; then
+  # other windows are still open: they keep the container. Rollback/removal wait for them.
+  case $RC in 20|21) warn "$(m "Ci sono altre finestre vibedrive aperte: chiudile tutte e poi ripeti l'operazione dal menu." "Other vibedrive windows are still open: close them all, then repeat the operation from the menu.")"; RC=0 ;; esac
+else
+  stop_if_last
   # keep the offline copy on the disk in sync with the image that just worked
   ID=$(podman image inspect "$IMAGE:latest" --format '{{.Id}}' 2>/dev/null)
-  if [[ $RC != 125 && -n $ID && $ID != "$(cat "$BACKUP.id" 2>/dev/null)" ]] && command -v zstd >/dev/null; then
+  if [[ -n $ID && $ID != "$(cat "$BACKUP.id" 2>/dev/null)" ]] && command -v zstd >/dev/null; then
     info "$(m "Aggiorno la copia di riserva dell'immagine sul disco (circa un minuto)…" "Updating the image backup on the disk (about a minute)…")"
     podman save "$IMAGE:latest" | zstd -T0 -3 -q -o "$BACKUP.tmp" && mv "$BACKUP.tmp" "$BACKUP" && echo "$ID" > "$BACKUP.id"
   fi

@@ -12,6 +12,7 @@ STATE="$HOME/.local/state/vibedrive"; mkdir -p "$STATE/snapshots" "$HOME/.local/
 SELECTED="$STATE/selected"          # ids chosen by the user, one per line
 UPDATE_LOG="$STATE/update.log"
 CHANGES="$STATE/last-changes"
+LAST_TOOL="$STATE/last-tool"        # what was opened last (Reasonance, a CLI or the terminal): first in the menu next time
 UPDATE_PID=""
 CUR=""                              # project of this session (from the launcher, or picked in the menu)
 [[ -n ${VIBEDRIVE_PROJECT:-} && -d ${VIBEDRIVE_PROJECT} ]] && CUR=$VIBEDRIVE_PROJECT
@@ -359,9 +360,25 @@ pick_project() {  # prints the chosen directory
 set_title() { printf '\e]0;%s\a' "$*" > /dev/tty 2>/dev/null; }
 menu_title() { if [[ -n $CUR ]]; then set_title "$(basename "$CUR") — vibedrive"; else set_title "vibedrive"; fi; }
 
-run_tool() {  # run_tool id|shell dir
+# Reasonance: the window interface over the same CLIs (in the image). The terminal waits while its window is open.
+has_reasonance() { command -v reasonance >/dev/null 2>&1; }
+run_reasonance() {  # run_reasonance dir
+  local dir=$1 t0=$SECONDS rc log="$STATE/reasonance.log"
+  set_title "$(basename "$dir") · Reasonance — vibedrive"
+  gum style --faint "$(m "Reasonance è aperto in una finestra. Chiudila per tornare al menu." "Reasonance is open in a window. Close it to go back to the menu.")"
+  (cd "$dir" && reasonance "$dir" >"$log" 2>&1); rc=$?
+  if (( rc != 0 && SECONDS - t0 < 10 )); then
+    echo; tail -n 15 "$log"
+    echo; gum style --foreground 1 "$(m "Reasonance si è chiuso subito con un errore (vedi sopra; tutto in $log). Puoi usare un assistente AI nel terminale dal menu." "Reasonance closed right away with an error (see above; full log in $log). You can use an AI assistant in the terminal from the menu.")"
+    pause
+  fi
+}
+
+run_tool() {  # run_tool id|shell|reasonance dir
   local t=$1 dir=$2 t0 rc
   clear
+  echo "$t" > "$LAST_TOOL"
+  if [[ $t == reasonance ]]; then run_reasonance "$dir"; return; fi
   if [[ $t == shell ]]; then set_title "$(basename "$dir") · $(m "Terminale" "Terminal") — vibedrive"; else set_title "$(basename "$dir") · ${NAME[$t]} — vibedrive"; fi
   if [[ $t == shell ]]; then
     gum style --faint "$(m "Shell in $dir — scrivi 'exit' per tornare al menu" "Shell in $dir — type 'exit' to go back to the menu")"
@@ -404,7 +421,8 @@ trap 'finish_update' EXIT
 # "vibedrive claude": start that CLI straight away (in the current project, or after picking one)
 if [[ -n ${VIBEDRIVE_CLI:-} ]]; then
   id=$(resolve_cli "$VIBEDRIVE_CLI")
-  if [[ -n $id ]] && installed "$id"; then
+  [[ $VIBEDRIVE_CLI == reasonance ]] && has_reasonance && id=reasonance
+  if [[ $id == reasonance ]] || { [[ -n $id ]] && installed "$id"; }; then
     [[ -n $CUR ]] || CUR=$(pick_project) || CUR=""
     [[ -d $CUR ]] && run_tool "$id" "$CUR"
   else
@@ -418,11 +436,19 @@ while true; do
   header
   show_changes
   opts=(); n_ai=0
+  # Reasonance first (or whatever was opened last), then the AI CLIs in the terminal: both ways stay available.
+  has_reasonance && opts+=("$(col "Reasonance" 16 "$(m "in una finestra: chat, anteprima, voce · usa i tuoi assistenti AI" "in a window: chat, preview, voice · uses your AI assistants")")|reasonance")
   for id in $(selected_ids); do
-    [[ ${KIND[$id]} == ai ]] && installed "$id" && { opts+=("$(col "${NAME[$id]}" 16 "$(m "assistente AI" "AI assistant")")|$id"); ((n_ai++)); }
+    [[ ${KIND[$id]} == ai ]] && installed "$id" && { opts+=("$(col "${NAME[$id]}" 16 "$(m "assistente AI nel terminale" "AI assistant in the terminal")")|$id"); ((n_ai++)); }
   done
   (( n_ai )) || opts+=("$(col "+ $(m "Assistente AI" "AI assistant")" 16 "$(m "non ne hai ancora: installane uno" "you have none yet: install one")")|add")
-  opts+=("$(col "$(m "Terminale" "Terminal")" 16 "$(m "comandi a mano nel progetto, senza AI" "type commands yourself, no AI")")|shell"
+  opts+=("$(col "$(m "Terminale" "Terminal")" 16 "$(m "comandi a mano nel progetto, senza AI" "type commands yourself, no AI")")|shell")
+  if [[ -s $LAST_TOOL ]]; then   # the last one opened goes first
+    last=$(<"$LAST_TOOL"); first=(); rest=()
+    for o in "${opts[@]}"; do if [[ ${o##*|} == "$last" ]]; then first+=("$o"); else rest+=("$o"); fi; done
+    opts=("${first[@]}" "${rest[@]}")
+  fi
+  opts+=(
          ${CUR:+"$(col "⇄ $(m "Altro progetto" "Other project")" 16 "$(m "cambia la cartella su cui lavori" "switch the folder you work on")")|switch"}
          "$(col "⚙ $(m "Manutenzione" "Maintenance")" 16 "$(m "aggiungi/togli assistenti · login · aggiornamenti" "add/remove assistants · logins · updates")")|maint"
          "✕ $(m "Esci" "Exit")|exit")

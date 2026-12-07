@@ -27,7 +27,7 @@ You use Claude Code, Codex, Gemini CLI and friends across several machines. On e
 
 | Layer | Where | What | Travels with you? |
 |---|---|---|---|
-| **Image** | each PC, downloaded from `ghcr.io/brianidavide/vibedrive` | system tools, identical for everyone: git, gh, compilers, Python/Go/Rust/Node, mise, Qt 6, Chrome (with uBlock Origin Lite and Privacy Badger), Wine, Podman, virtual displays & recording | no need, it's the same everywhere |
+| **Image** | each PC, downloaded from `ghcr.io/brianidavide/vibedrive` | system tools, identical for everyone: git, gh, compilers, Python/Go/Rust/Node, mise, Qt 6, Chrome (with uBlock Origin Lite and Privacy Badger), [Reasonance](https://github.com/RSNNC/reasonance-build), Wine, Podman, virtual displays & recording | no need, it's the same everywhere |
 | **`home/`** | the disk (encrypted) | the AI CLIs *you* choose, fast-moving tools (e.g. wrangler), **all logins**, **agent memories** (`~/.claude`, `~/.codex`, …), your settings | ✅ |
 | **`projects/`** | the disk (encrypted) | your repositories and their `.env` files | ✅ |
 | **DATA** | the disk, *unencrypted* exFAT (optional) | archive and file exchange with Windows/macOS. Read-only inside the container, except one `exchange/` folder | ✅ |
@@ -71,9 +71,13 @@ It installs Podman and friends with your distro's package manager, sets up rootl
 
 Double-click `▶ vibedrive` (your file manager may ask whether to *run* it: say yes). You get a status summary (PC ready? image up to date? launcher up to date? disk space?). If the PC isn't prepared yet, it offers to do it for you.
 
-The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), sets up git and GitHub, and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu. Opening `▶ vibedrive` again while it's running gives you a second session in the same container.
+The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), sets up git and GitHub, and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu.
 
-**From a terminal:** `setup-host.sh` also installs a `vibedrive` command on the PC. Type it in any terminal: it unlocks and mounts the disk if needed and starts the container. If you're inside `projects/<name>` on the disk, it opens that project directly; `vibedrive claude` (or `codex`, …) also skips the menu and starts that CLI there.
+**Window or terminal:** the menu offers [Reasonance](https://github.com/RSNNC/reasonance-build) first: a window with chat, preview and voice over the same AI CLIs you installed, with their logins. Every CLI is still there to use in the terminal. The menu puts first whatever you opened last.
+
+Opening `▶ vibedrive` again while it's running gives you a second session in the same container.
+
+**From a terminal:** `setup-host.sh` also installs a `vibedrive` command on the PC. Type it in any terminal: it unlocks and mounts the disk if needed and starts the container. If you're inside `projects/<name>` on the disk, it opens that project directly; `vibedrive claude` (or `codex`, `reasonance`, …) also skips the menu and starts it there.
 
 The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): add a line to add one.
 
@@ -114,4 +118,6 @@ Fork the repository, edit `image/Containerfile`, and the workflow publishes the 
 
 ## License
 
-[MIT](LICENSE)
+vibedrive: [MIT](LICENSE).
+
+The image includes Reasonance, under the SANSEVIERIA Fair License 1.0 (free to use and to redistribute); its licence and NOTICE are in `/usr/share/licenses/reasonance-bin/` in the image, and its source is at [github.com/RSNNC/reasonance-build](https://github.com/RSNNC/reasonance-build).

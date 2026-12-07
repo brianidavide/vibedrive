@@ -60,6 +60,16 @@ RUN useradd -m aurbuild \
  && userdel -r aurbuild && rm -rf /etc/sudoers.d/aurbuild /tmp/google-chrome \
  && rm -rf /var/cache/pacman/pkg/*
 
+# ── Reasonance (AUR `reasonance-bin`): the window interface over the AI CLIs, offered in the menu next to them.
+#    Licence: SANSEVIERIA Fair License 1.0 (free to use and redistribute; source: github.com/RSNNC/reasonance-build).
+#    The package puts LICENSE and NOTICE in /usr/share/licenses/reasonance-bin. Reasonance publishes only major
+#    versions, and the weekly rebuild picks each one up.
+RUN useradd -m aurbuild \
+ && echo 'aurbuild ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/aurbuild \
+ && sudo -u aurbuild bash -c 'cd /tmp && git clone --depth 1 https://aur.archlinux.org/reasonance-bin.git && cd reasonance-bin && makepkg -si --noconfirm' \
+ && userdel -r aurbuild && rm -rf /etc/sudoers.d/aurbuild /tmp/reasonance-bin \
+ && rm -rf /var/cache/pacman/pkg/*
+
 # ── ad blocking ──
 # 1. uBlock Origin Lite and EFF Privacy Badger preinstalled in Chrome (from the Chrome Web Store on first start;
 #    both can be turned off per site).

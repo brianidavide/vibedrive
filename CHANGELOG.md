@@ -8,6 +8,14 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.07.1
+
+- **Reasonance in the menu**: the image now includes [Reasonance](https://github.com/RSNNC/reasonance-build)
+  (AUR `reasonance-bin`), a window with chat, preview and voice over the same AI CLIs on the disk. The menu
+  offers it first; every CLI is still there in the terminal, and the menu puts first whatever was opened
+  last. `vibedrive reasonance` starts it directly. The image smoke test checks that it is there, that
+  every library it needs is found, and that its licence and NOTICE are in place.
+
 ## 2026.12.05.1
 
 - **Closing one vibedrive window no longer kills the sessions in the others**: the first window's menu

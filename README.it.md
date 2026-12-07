@@ -27,7 +27,7 @@ Usi Claude Code, Codex, Gemini CLI e simili su più PC. Su ogni PC finisci per r
 
 | Livello | Dove | Cosa | Viaggia con te? |
 |---|---|---|---|
-| **Immagine** | su ogni PC, scaricata da `ghcr.io/brianidavide/vibedrive` | strumenti di sistema uguali per tutti: git, gh, compilatori, Python/Go/Rust/Node, mise, Qt 6, Chrome (con uBlock Origin Lite e Privacy Badger), Wine, Podman, schermi virtuali e registrazione | non serve: è uguale ovunque |
+| **Immagine** | su ogni PC, scaricata da `ghcr.io/brianidavide/vibedrive` | strumenti di sistema uguali per tutti: git, gh, compilatori, Python/Go/Rust/Node, mise, Qt 6, Chrome (con uBlock Origin Lite e Privacy Badger), [Reasonance](https://github.com/RSNNC/reasonance-build), Wine, Podman, schermi virtuali e registrazione | non serve: è uguale ovunque |
 | **`home/`** | sul disco (cifrato) | le CLI AI che scegli *tu*, gli strumenti che cambiano spesso (es. wrangler), **tutti i login**, **le memorie degli agenti** (`~/.claude`, `~/.codex`…), le impostazioni | ✅ |
 | **`projects/`** | sul disco (cifrato) | i tuoi repository e i loro `.env` | ✅ |
 | **DATI** | sul disco, exFAT *non cifrato* (facoltativa) | archivio e scambio file con Windows/macOS. Nel container è in sola lettura, tranne la cartella `scambio/` | ✅ |
@@ -71,9 +71,13 @@ Installa Podman e il resto con il gestore pacchetti della tua distribuzione, con
 
 Doppio clic su `▶ vibedrive` (il file manager può chiedere se *eseguirlo*: rispondi sì). Vedi un riepilogo (PC pronto? immagine aggiornata? launcher aggiornato? spazio sul disco?). Se il PC non è ancora preparato, si offre di farlo lui.
 
-La prima volta una procedura guidata chiede quali CLI AI e strumenti installare sul disco (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), configura git e GitHub e ti accompagna nei login. Poi: scegli la CLI, scegli il progetto (o ne crei uno, o lo cloni da GitHub) e lavori. Quando la CLI termina torni al menu. Se riapri `▶ vibedrive` mentre è già aperto, ottieni una seconda sessione nello stesso container.
+La prima volta una procedura guidata chiede quali CLI AI e strumenti installare sul disco (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), configura git e GitHub e ti accompagna nei login. Poi: scegli la CLI, scegli il progetto (o ne crei uno, o lo cloni da GitHub) e lavori. Quando la CLI termina torni al menu.
 
-**Dal terminale:** `setup-host.sh` installa sul PC anche il comando `vibedrive`. Lo scrivi in un qualsiasi terminale: sblocca e monta il disco se serve e avvia il container. Se sei dentro `projects/<nome>` sul disco, apre direttamente quel progetto; `vibedrive claude` (o `codex`, …) salta anche il menu e avvia subito quella CLI lì.
+**Finestra o terminale:** il menu propone per primo [Reasonance](https://github.com/RSNNC/reasonance-build), una finestra con chat, anteprima e voce sopra le stesse CLI AI che hai installato, con i loro login. Ogni CLI resta lì da usare nel terminale. Il menu mette per prima la cosa che hai aperto l'ultima volta.
+
+Se riapri `▶ vibedrive` mentre è già aperto, ottieni una seconda sessione nello stesso container.
+
+**Dal terminale:** `setup-host.sh` installa sul PC anche il comando `vibedrive`. Lo scrivi in un qualsiasi terminale: sblocca e monta il disco se serve e avvia il container. Se sei dentro `projects/<nome>` sul disco, apre direttamente quel progetto; `vibedrive claude` (o `codex`, `reasonance`, …) salta anche il menu e la avvia subito lì.
 
 L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): per aggiungerne una basta una riga.
 
@@ -114,4 +118,6 @@ Fai un fork del repository e modifica `image/Containerfile`: la GitHub Action pu
 
 ## Licenza
 
-[MIT](LICENSE)
+vibedrive: [MIT](LICENSE).
+
+L'immagine contiene Reasonance, con la SANSEVIERIA Fair License 1.0 (gratis da usare e da ridistribuire); licenza e NOTICE sono in `/usr/share/licenses/reasonance-bin/` nell'immagine, il sorgente su [github.com/RSNNC/reasonance-build](https://github.com/RSNNC/reasonance-build).

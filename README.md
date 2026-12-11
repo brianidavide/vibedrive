@@ -1,6 +1,6 @@
 # vibedrive
 
-**Your whole AI coding setup on an external SSD.** Plug it into any Linux PC, double-click, pick your AI CLI and your project, and work. The PC lends its CPU, RAM, GPU, audio and screen. Everything that's yours (logins, API keys, memories, code) stays on the disk, encrypted, and leaves with you.
+**Your whole AI coding setup on an external SSD.** Plug it into a Linux x86_64 PC, double-click, pick your AI CLI and your project, and work. The PC lends its CPU, RAM, GPU, audio and screen. Everything that's yours (logins, API keys, memories, code) stays on the disk, encrypted, and leaves with you.
 
 🇮🇹 [Leggimi in italiano](README.it.md)
 
@@ -10,17 +10,17 @@
 
 ## Why
 
-You use Claude Code, Codex, Gemini CLI and friends across several machines. On every machine you end up reinstalling the CLIs, logging in again, copying `.env` files around, and losing the agents' memory files. vibedrive puts all of that on a single external disk:
+With Claude Code, Codex, Gemini CLI and friends on several machines, every machine means reinstalling the CLIs, logging in again, copying `.env` files around, and losing the agents' memory files. vibedrive puts all of that on a single external disk:
 
 - **Portable:** same environment, same logins, same memories on every PC.
 - **Isolated:** the AI agents run in a container. They can't see the host's home folder or the host's container engine. They only see the disk.
-- **Full hardware:** GPU acceleration (AMD, Intel, NVIDIA), audio and microphone, and the screen (Wayland/X11) are passed through on every start, so GUI apps, browsers and voice features just work.
-- **Leaves almost nothing behind:** on the host there's only Podman plus the container image, which you can remove from the menu.
+- **Full hardware:** the launcher passes through GPU acceleration (AMD, Intel, NVIDIA), audio and microphone, and the screen (Wayland/X11) on every start, for GUI apps, browsers and voice features.
+- **Leaves almost nothing behind:** on the host there's Podman, the `vibedrive` command and the container image, which you can remove from the menu.
 
 ## What you need
 
 - An external SSD/NVMe, ideally USB 10 Gbps or faster, 500 GB or more. **It will be erased.**
-- One or more Linux x86_64 PCs. Supported out of the box: Arch/EndeavourOS/Manjaro, Debian/Ubuntu/Mint, Fedora, openSUSE.
+- One or more Linux x86_64 PCs. Supported out of the box: Arch/EndeavourOS/Manjaro, Debian/Ubuntu/Mint, Fedora, openSUSE. Windows and macOS are not supported: they cannot open the VIBE partition (LUKS2 + ext4), and the launcher needs a Linux host's GPU, display and audio (PipeWire). On those systems only DATA is readable. A port is not planned; the repository is public for anyone who wants to work on one.
 - Internet the first time on each PC, to download the image. After that it also works offline, from a backup copy kept on the disk.
 
 ## What lives where
@@ -71,26 +71,26 @@ It installs Podman and friends with your distro's package manager, sets up rootl
 
 Double-click `▶ vibedrive` (your file manager may ask whether to *run* it: say yes). You get a status summary (PC ready? image up to date? launcher up to date? disk space?). If the PC isn't prepared yet, it offers to do it for you.
 
-The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…), sets up git and GitHub, and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu.
+The first time, a guided setup asks which AI CLIs and tools to install on the disk (Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, wrangler…). It also sets up git and GitHub and walks you through the logins. Then: pick the CLI, pick the project (or create one, or clone from GitHub), work. When the CLI exits you're back in the menu.
 
 **Window or terminal:** the menu offers [Reasonance](https://github.com/RSNNC/reasonance-build) first: a window with chat, preview and voice over the same AI CLIs you installed, with their logins. Every CLI is still there to use in the terminal. The menu puts first whatever you opened last.
 
-Opening `▶ vibedrive` again while it's running gives you a second session in the same container.
+Opening `▶ vibedrive` again while it's running opens a second session in the same container. Every window is an equal session: closing one ends only that session, and the container stops when the last window closes. Rolling back or removing the image from the menu waits until the other windows are closed.
 
-**From a terminal:** `setup-host.sh` also installs a `vibedrive` command on the PC. Type it in any terminal: it unlocks and mounts the disk if needed and starts the container. If you're inside `projects/<name>` on the disk, it opens that project directly; `vibedrive claude` (or `codex`, `reasonance`, …) also skips the menu and starts it there.
+**From a terminal:** type `vibedrive` in any terminal: it unlocks and mounts the disk if needed and starts the container. If you're inside `projects/<name>` on the disk, it opens that project directly; `vibedrive claude` (or `codex`, `reasonance`, …) also skips the menu and starts it there.
 
 The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive/container/catalog.tsv): add a line to add one.
 
 ## How updates work
 
-- **Image:** GitHub Actions rebuilds it every week, runs a smoke test, and **publishes only if the test passes**. The launcher pulls new versions in the background, and you can roll back to the previous one.
+- **Image:** GitHub Actions rebuilds it every week, runs a smoke test, and **publishes only if the test passes**. The launcher pulls new versions in the background, and you can roll back to the previous one. Reasonance is part of the image, so it updates with the weekly image, not with the daily CLI update.
 - **AI CLIs:** they live in `home/` on the disk and vibedrive updates them once a day (their own self-updaters are turned off). If an update breaks something, you can roll back.
 - **Launcher and scripts on the disk:** versioned in [`VERSION`](VERSION) (`YYYY.MM.DD.N`, see [CHANGELOG.md](CHANGELOG.md)). When GitHub has a higher version, the launcher asks before updating itself and keeps the previous one in `vibedrive/previous/`.
 
 ## Links and ads
 
 - **Links** opened from inside the container (logins, `gh`, …) are printed in the terminal: Ctrl+click opens them in the PC's own browser, where you're already logged in.
-- **Ads** are blocked in two ways: uBlock Origin Lite and EFF Privacy Badger come preinstalled in the container's Chrome, and a list of about 80,000 ad and tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) is blocked for every program in the container, including headless browsers and scrapers. Turn it off from ⚙ Maintenance when you need to test your own site's analytics or ads.
+- **Ads** are blocked in two ways: uBlock Origin Lite and EFF Privacy Badger come preinstalled in the container's Chrome. A list of about 80,000 ad and tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) is blocked for every program in the container, including headless browsers and scrapers. Turn it off from ⚙ Maintenance when you need to test your own site's analytics or ads.
 
 ## Security notes
 
@@ -120,4 +120,4 @@ Fork the repository, edit `image/Containerfile`, and the workflow publishes the 
 
 vibedrive: [MIT](LICENSE).
 
-The image includes Reasonance, under the SANSEVIERIA Fair License 1.0 (free to use and to redistribute); its licence and NOTICE are in `/usr/share/licenses/reasonance-bin/` in the image, and its source is at [github.com/RSNNC/reasonance-build](https://github.com/RSNNC/reasonance-build).
+The image includes Reasonance, under the SANSEVIERIA Fair License 1.0 (free to use and to redistribute). Its licence and NOTICE are in `/usr/share/licenses/reasonance-bin/` in the image, and its source is at [github.com/RSNNC/reasonance-build](https://github.com/RSNNC/reasonance-build).

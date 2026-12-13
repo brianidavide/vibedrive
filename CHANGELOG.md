@@ -8,6 +8,26 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.13.4
+
+- **Fixed a runaway process loop that could take the whole PC down**: `xdg-open` in the container is a
+  vibedrive script that is also `$BROWSER`. For anything that is not a web link or a file (for example a
+  `mailto:` link clicked in the agents' Chrome), it handed the link to the real `xdg-open`, which falls back
+  to `$BROWSER`, that is, back to the script: the two called each other without end, doubling at every step.
+  On 2026-12-13 this ran up to the container's process limit, filled RAM and swap, and the system killed the
+  desktop with every terminal in it. Now `mailto:`, `tel:` and other link schemes are printed in the terminal
+  like web links (Ctrl+click opens them on the PC), the real `xdg-open` never gets the script as `$BROWSER`,
+  and a guard stops any other loop at the second step.
+- **Memory cap that follows the PC**: the container had no memory limit, so AI CLIs plus agent-driven
+  browsers could use up the whole RAM; then the desktop (window manager, terminals) was what got killed,
+  and every vibedrive window with it. The launcher now caps the container at the PC's RAM minus a reserve
+  for the desktop (15%, at least 2 GB, at most 4 GB) plus at most 2 GB of swap: on a 14 GB PC about 12 GB,
+  on a 40 GB PC about 36 GB. When the cap is reached, the kernel ends a process inside the container (usually
+  a browser) and the desktop keeps working. The startup summary shows the cap in use. `MEM_LIMIT=20G` in
+  `vibedrive/config.env` sets it by hand, `MEM_LIMIT=off` removes it. A container already open from an older
+  launcher gets the cap when the next window joins it. PCs that don't let rootless Podman limit memory start
+  without a cap and say so.
+
 ## 2026.12.13.3
 
 - **Selecting CLIs uses TAB**: in Install / remove, the list said to press SPACE to select an item, but the

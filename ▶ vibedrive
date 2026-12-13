@@ -132,6 +132,38 @@ FREE_G=$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)
 if (( FREE_G < 20 )); then row "⚠️ " "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi: quasi pieno!" "free: almost full!")"
 else row "✅" "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi" "free")"; fi
 
+# ─────────────── 4b. memory cap of the container ───────────────
+# Without a cap, AI CLIs + agent-driven browsers can use up the whole RAM: then the desktop (KWin, Xwayland,
+# terminals) is what dies, and every window with it. With a cap, the kernel ends a process inside the
+# container instead. The cap follows this PC's RAM: total minus a reserve for the desktop (15%, at least
+# 2 GiB, at most 4 GiB), plus at most 2 GiB of swap (more swap only turns a quick kill into a frozen PC).
+# MEM_LIMIT in vibedrive/config.env overrides it: e.g. MEM_LIMIT=20G, or MEM_LIMIT=off for no cap.
+MEM_ARGS=()
+gib() { awk -v m="$1" 'BEGIN { printf "%.1f", m / 1024 }' | { [[ $VD_LANG == it ]] && tr . , || cat; }; }   # MiB → "11.9"
+TOTAL_M=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+SWAP_M=$(( $(awk '/^SwapTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+# rootless podman can cap memory only if systemd delegates the memory controller to the user (cgroup v2)
+MEM_CTL="/sys/fs/cgroup/user.slice/user-$UID_.slice/user@$UID_.service/cgroup.controllers"
+LIM=${MEM_LIMIT:-auto}
+if [[ ${LIM,,} == off ]]; then
+  row "ℹ️ " "$(m "Memoria" "Memory")" "$(m "nessun tetto (MEM_LIMIT=off)" "no cap (MEM_LIMIT=off)")"
+elif ! grep -qw memory "$MEM_CTL" 2>/dev/null; then
+  row "⚠️ " "$(m "Memoria" "Memory")" "$(m "nessun tetto: questo PC non permette di limitarla" "no cap: this PC doesn't allow limiting it")"
+else
+  if [[ $LIM =~ ^([0-9]+)([GgMm])$ ]]; then
+    MEM_M=${BASH_REMATCH[1]}; [[ ${BASH_REMATCH[2]} == [Gg] ]] && MEM_M=$(( MEM_M * 1024 ))
+  else
+    [[ $LIM == auto ]] || warn "MEM_LIMIT=$LIM $(m "non valido (es. 20G, 12000M, off): uso il calcolo automatico" "not valid (e.g. 20G, 12000M, off): using the automatic value")"
+    RES_M=$(( TOTAL_M * 15 / 100 )); (( RES_M < 2048 )) && RES_M=2048; (( RES_M > 4096 )) && RES_M=4096
+    MEM_M=$(( TOTAL_M - RES_M ))
+  fi
+  (( MEM_M > TOTAL_M )) && MEM_M=$TOTAL_M
+  (( MEM_M < 1024 )) && MEM_M=1024
+  XSWAP_M=$SWAP_M; (( XSWAP_M > 2048 )) && XSWAP_M=2048
+  MEM_ARGS=(--memory="${MEM_M}m" --memory-swap="$(( MEM_M + XSWAP_M ))m")
+  row "✅" "$(m "Memoria" "Memory")" "$(gib "$MEM_M") GB $(m "su" "of") $(gib "$TOTAL_M") GB $(m "per vibedrive" "for vibedrive") ($(gib $(( TOTAL_M - MEM_M ))) GB $(m "al desktop" "for the desktop"))"
+fi
+
 # ─────────────── 5. data partition ───────────────
 DATA_MNT=""; DATA_X=""
 if [[ -n ${DATA_LABEL:-} ]]; then
@@ -192,6 +224,12 @@ if running; then
     podman update --pids-limit=32768 "$NAME" >/dev/null 2>&1 \
       || warn "$(m "Non riesco ad alzare il limite di processi del container aperto ($PL): chiudi tutte le finestre vibedrive e riaprilo." "Can't raise the open container's process limit ($PL): close every vibedrive window and start it again.")"
   fi
+  # same for the memory cap (containers started before 2026.12.13.4 have none)
+  ML=$(podman inspect "$NAME" --format '{{.HostConfig.Memory}}' 2>/dev/null)
+  if [[ $ML == 0 && ${#MEM_ARGS[@]} -gt 0 ]]; then
+    podman update "${MEM_ARGS[@]}" "$NAME" >/dev/null 2>&1 \
+      || warn "$(m "Non riesco a mettere il tetto di memoria al container aperto: chiudi tutte le finestre vibedrive e riaprilo." "Can't set the memory cap on the open container: close every vibedrive window and start it again.")"
+  fi
 else
   podman rm -f "$NAME" >/dev/null 2>&1
   # --init: a tiny init (catatonit) as PID 1 forwards the stop signal and reaps orphaned processes
@@ -204,7 +242,7 @@ else
     --security-opt label=disable --network host --shm-size=2g
     # podman caps a container at 2048 processes+threads by default; a browser driven by an agent (each tab
     # is ~20 threads) plus a few AI CLIs reach it, and then every new thread/fork fails and the CLIs crash.
-    --pids-limit=32768
+    --pids-limit=32768 "${MEM_ARGS[@]}"
     -e HOME=/home/dev -e USER=dev -e "XDG_RUNTIME_DIR=/run/user/$UID_" "${ENVV[@]}"
     --mount "type=tmpfs,destination=/run/user/$UID_,tmpfs-mode=0700,chown=true"
     -v "$ROOT/home:/home/dev" -v "$ROOT/projects:/workspace" -v "$ROOT/vibedrive:/opt/vibedrive:ro"

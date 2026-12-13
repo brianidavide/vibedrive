@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# vibedrive: web links opened from inside the container go to the PC's own browser.
-# The link is printed in the terminal: Ctrl+click it (you're already logged in to your sites there).
-# Anything else (local files, other schemes) goes to the real xdg-open.
+# vibedrive: links opened from inside the container go to the PC's own programs.
+# Web links (and mailto:, tel: and other link schemes) are printed in the terminal: Ctrl+click opens them
+# on the PC (you're already logged in to your sites there). Local files go to the real xdg-open.
 # Set VIBEDRIVE_LINKS=container to open web links in the container's Chrome instead.
+#
+# This script is also $BROWSER, and the real xdg-open falls back to $BROWSER for anything it can't open
+# (e.g. mailto:). Calling the real one with BROWSER still pointing here made the two call each other
+# without end, branching at every step: on 2026-12-13 that filled RAM and swap and took down the desktop.
+# So the real xdg-open never sees this script as BROWSER, and a guard stops any other way round.
+(( ${VIBEDRIVE_XDG_DEPTH:-0} >= 2 )) && { echo "xdg-open: loop stopped" >&2; exit 1; }
+export VIBEDRIVE_XDG_DEPTH=$(( ${VIBEDRIVE_XDG_DEPTH:-0} + 1 ))
+real() { BROWSER=google-chrome-stable exec /usr/bin/xdg-open "$@"; }
+
 url=${1:-}
 case $url in
-  http://*|https://*) [[ ${VIBEDRIVE_LINKS:-} == container ]] && exec /usr/bin/xdg-open "$@" ;;
-  *) exec /usr/bin/xdg-open "$@" ;;
+  http://*|https://*) [[ ${VIBEDRIVE_LINKS:-} == container ]] && real "$@" ;;
+  file://*|/*|./*|../*) real "$@" ;;
+  [a-zA-Z]*:*) ;;          # mailto:, tel:, other schemes: print it, the PC knows what to do with it
+  *) real "$@" ;;          # a relative path
 esac
 mkdir -p "$HOME/.cache/vibedrive" && printf '%s\n' "$url" > "$HOME/.cache/vibedrive/last-link"
 case "${VIBEDRIVE_LANG:-${LANG:-en}}" in it*) msg="🔗 Apri questo link nel browser del PC (Ctrl+clic):" ;; *) msg="🔗 Open this link in the PC's browser (Ctrl+click):" ;; esac

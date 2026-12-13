@@ -96,8 +96,9 @@ pick_from() {  # pick_from "question" id... → multi-select, prints the chosen 
     if [[ -f $SELECTED ]]; then grep -qx "$id" "$SELECTED" && pre+=("$label")
     else [[ $id == claude || $id == codex ]] && pre+=("$label"); fi
   done
+  # gum 2.x ignores SPACE in multi-select (it toggles with TAB or X), so the help names those keys
   gum choose --no-limit --no-show-help --height 15 --label-delimiter "|" \
-    --header "$q"$'\n'"$(m "↑↓ muoviti · SPAZIO seleziona/toglie · INVIO conferma" "↑↓ move · SPACE select/unselect · ENTER confirm")" \
+    --header "$q"$'\n'"$(m "↑↓ muoviti · TAB (o X) seleziona/toglie · INVIO conferma" "↑↓ move · TAB (or X) select/unselect · ENTER confirm")" \
     --selected="$(IFS=,; echo "${pre[*]}")" "${opts[@]}"
 }
 

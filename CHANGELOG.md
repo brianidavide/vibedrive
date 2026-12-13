@@ -8,6 +8,12 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.13.3
+
+- **Selecting CLIs uses TAB**: in Install / remove, the list said to press SPACE to select an item, but the
+  `gum` in the image (2.x) ignores SPACE there, so nothing happened (for example when trying to add Lumo
+  CLI). The help line now names the keys that work: TAB or X select/unselect, ENTER confirms.
+
 ## 2026.12.13.2
 
 - **Menus already open pick up updates**: a menu read the list of CLIs only when it started, so after the

@@ -8,6 +8,18 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.13.2
+
+- **Menus already open pick up updates**: a menu read the list of CLIs only when it started, so after the
+  launcher updated the disk, windows opened earlier still showed the old list (Lumo CLI was missing from
+  Install / remove). The menu now notices: a new catalog is reloaded on the spot, and a new menu restarts
+  itself on the new version, in the same project and the same window. Menus started before this version
+  still need to be closed and reopened once.
+- **Extra tools are clearly optional**: after the AI assistants, Install / remove no longer opens a second
+  list that looked like a request to install wrangler. It asks first whether you want an extra tool (the
+  answer is No unless you change it), and shows the list straight away only if one is already installed,
+  so it can be removed.
+
 ## 2026.12.13.1
 
 - **Lumo CLI in the catalog**: [lumo-cli](https://github.com/brianidavide/lumo-cli), an unofficial terminal

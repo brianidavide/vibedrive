@@ -21,14 +21,38 @@ CUR=""                              # project of this session (from the launcher
 grep -qs 'vibedrive/container/env.sh' "$HOME/.bashrc" || echo '[ -f /opt/vibedrive/container/env.sh ] && . /opt/vibedrive/container/env.sh' >> "$HOME/.bashrc"
 
 # ── catalog ──
-declare -A KIND NAME PKG CMD LOGIN DESC FLAGS; IDS=(); ALLOW=()
-while IFS=$'\t' read -r id kind name pkg cmd login dit den scripts flags; do
-  [[ -z $id || $id == \#* ]] && continue
-  IDS+=("$id"); KIND[$id]=$kind; NAME[$id]=$name; PKG[$id]=$pkg; CMD[$id]=$cmd; LOGIN[$id]=$login
-  [[ -n $flags && $flags != - ]] && FLAGS[$id]=$flags || FLAGS[$id]=""
-  DESC[$id]=$(m "$dit" "$den")
-  [[ -n $scripts && $scripts != - ]] && ALLOW+=("--allow-scripts=$scripts")
-done < "$VD/container/catalog.tsv"
+CATALOG="$VD/container/catalog.tsv"
+load_catalog() {
+  unset KIND NAME PKG CMD LOGIN DESC FLAGS
+  declare -gA KIND NAME PKG CMD LOGIN DESC FLAGS; IDS=(); ALLOW=()
+  local id kind name pkg cmd login dit den scripts flags
+  while IFS=$'\t' read -r id kind name pkg cmd login dit den scripts flags; do
+    [[ -z $id || $id == \#* ]] && continue
+    IDS+=("$id"); KIND[$id]=$kind; NAME[$id]=$name; PKG[$id]=$pkg; CMD[$id]=$cmd; LOGIN[$id]=$login
+    [[ -n $flags && $flags != - ]] && FLAGS[$id]=$flags || FLAGS[$id]=""
+    DESC[$id]=$(m "$dit" "$den")
+    [[ -n $scripts && $scripts != - ]] && ALLOW+=("--allow-scripts=$scripts")
+  done < "$CATALOG"
+}
+load_catalog
+
+# The launcher can update the scripts on the disk while menus are open in other windows. A menu reads them
+# only when it starts, so without this an old window would keep showing the old list of CLIs.
+# The launcher replaces files (rm + cp), so inode or mtime changes when one is updated.
+fingerprint() { stat -c '%i %Y %s' "$@" 2>/dev/null; }
+MENU_FP=$(fingerprint "$VD/container/menu.sh" "$VD/container/env.sh" "$VD/lib/common.sh")
+CATALOG_FP=$(fingerprint "$CATALOG")
+refresh_if_updated() {  # new menu → restart this menu on it (same project, same process); new catalog only → reload it
+  if [[ $(fingerprint "$VD/container/menu.sh" "$VD/container/env.sh" "$VD/lib/common.sh") != "$MENU_FP" ]]; then
+    finish_update   # let a CLI update in progress finish, or the restarted menu could start a second one
+    trap - EXIT
+    header; gum style --foreground 2 "$(m "vibedrive è stato aggiornato: riapro il menu con la versione nuova." "vibedrive was updated: reopening the menu on the new version.")"; sleep 1
+    VIBEDRIVE_PROJECT=$CUR VIBEDRIVE_CLI="" exec bash "$VD/container/menu.sh"
+  fi
+  if [[ $(fingerprint "$CATALOG") != "$CATALOG_FP" ]]; then
+    load_catalog; CATALOG_FP=$(fingerprint "$CATALOG")
+  fi
+}
 # npm ≥ 11 blocks install scripts unless allowed: many CLIs need them to fetch their native binary
 npm_g() { npm install -g --no-fund --no-audit "${ALLOW[@]}" "$@"; }
 
@@ -86,14 +110,26 @@ choose_ids() {  # step 1: AI assistants, step 2: optional extra tools. Prints th
     gum confirm --no-show-help --affirmative "$(m "Torna alla scelta" "Back to the list")" --negative "$(m "Va bene così" "That's fine")" \
       "$(m "Non hai scelto nessun assistente AI: senza, vibedrive è solo un terminale." "You picked no AI assistant: without one, vibedrive is just a terminal.")" || break
   done
+  # Step 2 is optional and not about AI: ask first (default No) instead of opening a list that looks like a request
+  # to install something. If an extra tool is already installed, show the list straight away, so it can be removed.
   if (( ${#tools[@]} )); then
-    extra=$(pick_from "$(m "Strumenti extra, facoltativi. Se non sai cosa sono, premi solo INVIO." "Optional extra tools. If you don't know what they are, just press ENTER.")" "${tools[@]}") || extra=""
+    local names="" have=""
+    for id in "${tools[@]}"; do
+      names+="${names:+ · }${NAME[$id]} (${DESC[$id]%% ·*})"
+      grep -qxs "$id" "$SELECTED" && have=1
+    done
+    if [[ -n $have ]] || gum confirm --no-show-help --default=false \
+        --affirmative "$(m "Sì, fammeli scegliere" "Yes, let me choose")" --negative "$(m "No, ho finito" "No, I'm done")" \
+        "$(m "Assistenti AI scelti. Vuoi anche uno strumento extra? Sono facoltativi e non sono assistenti AI:" "AI assistants chosen. Do you also want an extra tool? They are optional and not AI assistants:")"$'\n'"$names"$'\n'"$(m "Se non sai cosa sono, rispondi No." "If you don't know what they are, answer No.")"; then
+      extra=$(pick_from "$(m "Strumenti extra, facoltativi (non sono assistenti AI). Per non installarne nessuno, togli la ✓ e premi INVIO." "Optional extra tools (not AI assistants). To install none, remove the ✓ and press ENTER.")" "${tools[@]}") || extra=""
+    fi
   fi
   printf '%s\n' $chosen $extra
 }
 
 change_selection() {  # re-run the choice, install what's new, remove what's gone
   local new old id add=() rem=()
+  refresh_if_updated
   new=$(choose_ids); old=$(selected_ids)
   for id in $new; do grep -qx "$id" <<<"$old" || add+=("$id"); done
   for id in $old; do grep -qx "$id" <<<"$new" || rem+=("$id"); done
@@ -432,6 +468,7 @@ if [[ -n ${VIBEDRIVE_CLI:-} ]]; then
 fi
 
 while true; do
+  refresh_if_updated
   menu_title
   header
   show_changes

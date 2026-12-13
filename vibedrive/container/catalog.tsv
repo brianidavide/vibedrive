@@ -7,3 +7,4 @@ gemini	ai	Gemini CLI	@google/gemini-cli	gemini	gemini	di Google · basta un acco
 qwen	ai	Qwen Code	@qwen-code/qwen-code	qwen	qwen	di Alibaba · account Qwen o chiave API	by Alibaba · Qwen account or API key	@qwen-code/audio-capture	--yolo
 opencode	ai	OpenCode	opencode-ai	opencode	opencode auth login	open source · usa i modelli di vari fornitori con le loro chiavi	open source · uses many providers' models with their keys	opencode-ai	-
 wrangler	tool	wrangler	wrangler	wrangler	wrangler login	pubblica siti e app su Cloudflare · serve un account Cloudflare	deploys sites and apps to Cloudflare · needs a Cloudflare account	esbuild,workerd	-
+lumo	ai	Lumo CLI	@brianidavide/lumo-cli	lumo-cli	lumo-cli login	di Proton, client non ufficiale · serve un account Proton con Lumo	for Proton Lumo, unofficial client · needs a Proton account with Lumo	-	--yolo

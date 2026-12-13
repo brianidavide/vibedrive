@@ -8,6 +8,12 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.13.1
+
+- **Lumo CLI in the catalog**: [lumo-cli](https://github.com/brianidavide/lumo-cli), an unofficial terminal
+  agent for Proton Lumo that runs on a Lumo plan, can now be chosen in ⚙ Maintenance → Install / remove
+  like the other AI CLIs, and is updated daily with them. Its login stays in `~/.config/lumo-cli` on the disk.
+
 ## 2026.12.07.1
 
 - **Reasonance in the menu**: the image now includes [Reasonance](https://github.com/RSNNC/reasonance-build)

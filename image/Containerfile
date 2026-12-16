@@ -16,7 +16,7 @@ RUN sed -i '/^#\[multilib\]/,/^#Include/ s/^#//' /etc/pacman.conf \
 
 # ── base tools ──
 RUN pacman -S --noconfirm --needed \
-      sudo git git-lfs github-cli openssh curl wget rsync unzip zip man-db bash-completion \
+      sudo git git-lfs github-cli openssh openssl curl wget rsync unzip zip man-db bash-completion \
       which procps-ng iproute2 inetutils less vim nano tree \
       ripgrep fd jq fzf gum \
       noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu \
@@ -62,8 +62,9 @@ RUN useradd -m aurbuild \
 
 # ── Reasonance (AUR `reasonance-bin`): the window interface over the AI CLIs, offered in the menu next to them.
 #    Licence: SANSEVIERIA Fair License 1.0 (free to use and redistribute; source: github.com/RSNNC/reasonance-build).
-#    The package puts LICENSE and NOTICE in /usr/share/licenses/reasonance-bin. Reasonance publishes only major
-#    versions, and the weekly rebuild picks each one up.
+#    The package puts LICENSE and NOTICE in /usr/share/licenses/reasonance-bin and brings the libraries Reasonance
+#    needs. This copy is only the fallback: the menu keeps Reasonance on the disk (~/.local/bin) at the latest release,
+#    checked at every start (vibedrive/container/reasonance-update.sh, which verifies the signature with openssl).
 RUN useradd -m aurbuild \
  && echo 'aurbuild ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/aurbuild \
  && sudo -u aurbuild bash -c 'cd /tmp && git clone --depth 1 https://aur.archlinux.org/reasonance-bin.git && cd reasonance-bin && makepkg -si --noconfirm' \

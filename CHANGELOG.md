@@ -8,6 +8,25 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.16.1
+
+- **Reasonance updates at every start**: until now it came only with the image, so a new
+  version reached the menu with the Monday rebuild, up to a week later (2.1.0, 2.1.1 and 2.1.2 came out
+  within three days). The first time you open Reasonance from the menu, vibedrive puts it on the disk
+  (`~/.local/bin/reasonance`, about 45 MB); whoever never opens it downloads nothing. From then on, at every
+  start of the menu, it reads `latest.json` of the latest Reasonance release in the background and downloads
+  a new version if there is one; opening Reasonance right after the menu starts waits for that check. vibedrive
+  installs a new version only if its minisign signature matches Reasonance's release key (the one the app's
+  own updater uses) and the image has all its libraries; otherwise the previous version stays and the menu
+  says why. ⚙ Maintenance → "Roll back Reasonance" goes back to the previous version and pauses the update
+  for the rest of the day; "Update the CLIs now" became "Update the CLIs and Reasonance now"; the status
+  screen shows the Reasonance version and whether it is the disk's or the image's. The image keeps its
+  copy: it brings the libraries and opens when the disk has none (first open without internet).
+  Reasonance's own updater is not turned off: run from `~/.local/bin` it may also offer an update, asking
+  first; usually vibedrive has already installed it.
+- **Image**: `openssl` is listed explicitly (the signature check uses it) and the smoke test checks that
+  Ed25519 verification works.
+
 ## 2026.12.13.4
 
 - **Fixed a runaway process loop that could take the whole PC down**: `xdg-open` in the container is a

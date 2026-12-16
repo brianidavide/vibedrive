@@ -14,6 +14,9 @@ UPDATE_LOG="$STATE/update.log"
 CHANGES="$STATE/last-changes"
 LAST_TOOL="$STATE/last-tool"        # what was opened last (Reasonance, a CLI or the terminal): first in the menu next time
 UPDATE_PID=""
+RS_UPDATE="$VD/container/reasonance-update.sh"   # keeps Reasonance on the disk at the latest release (see the script)
+RS_BIN="$HOME/.local/bin/reasonance"; RS_DIR="$STATE/reasonance"
+RS_PID=""
 CUR=""                              # project of this session (from the launcher, or picked in the menu)
 [[ -n ${VIBEDRIVE_PROJECT:-} && -d ${VIBEDRIVE_PROJECT} ]] && CUR=$VIBEDRIVE_PROJECT
 
@@ -255,13 +258,50 @@ finish_update() {
 }
 
 show_changes() {
-  [[ -s $CHANGES ]] || return
-  if grep -q '^FAILED' "$CHANGES"; then
+  local rs="$RS_DIR/changes"
+  [[ -s $CHANGES || -s $rs ]] || return
+  if grep -q '^FAILED' "$CHANGES" 2>/dev/null; then
     gum style --foreground 3 "⚠️  $(m "L'ultimo aggiornamento delle CLI non è riuscito: restano le versioni precedenti. Dettagli:" "The last CLI update failed: previous versions are kept. Details:") $UPDATE_LOG"
-  else
+  elif [[ -s $CHANGES ]]; then
     gum style --foreground 2 "$(m "Aggiornate:" "Updated:") $(paste -sd ',' "$CHANGES" | sed 's/,/, /g')"
   fi
-  : > "$CHANGES"; echo
+  [[ -f $CHANGES ]] && : > "$CHANGES"
+  if [[ -s $rs ]]; then
+    local code ver libs; read -r _ code ver libs < "$rs"
+    case $(head -c 6 "$rs") in
+      FAILED)
+        case $code in
+          signature) gum style --foreground 3 "⚠️  $(m "Reasonance $ver scaricato ma la firma non torna: non l'ho installato, resta la versione di prima." "Reasonance $ver downloaded but its signature does not match: not installed, the previous version stays.")" ;;
+          libraries) gum style --foreground 3 "⚠️  $(m "Reasonance $ver ha bisogno di librerie che l'immagine non ha ancora ($libs): resta la versione di prima finché arriva l'immagine nuova." "Reasonance $ver needs libraries the image does not have yet ($libs): the previous version stays until the new image arrives.")" ;;
+          *) gum style --foreground 3 "⚠️  $(m "Aggiornamento di Reasonance non riuscito, resta la versione di prima. Dettagli:" "Reasonance update failed, the previous version stays. Details:") $RS_DIR/update.log" ;;
+        esac ;;
+      *) gum style --foreground 2 "$(m "Aggiornato:" "Updated:") $(<"$rs")" ;;
+    esac
+    : > "$rs"
+  fi
+  echo
+}
+
+# Reasonance on the disk: updated at every start of the menu, in the background (only once it is on the disk:
+# it gets there the first time it is opened, so whoever never opens it downloads nothing).
+start_reasonance_update() {
+  [[ -x $RS_BIN ]] || return 0
+  bash "$RS_UPDATE" >/dev/null 2>&1 &
+  RS_PID=$!
+}
+
+rollback_reasonance() {
+  local prev="$RS_DIR/reasonance.prev" cv pv
+  [[ -x $prev && -x $RS_BIN ]] || { gum style "$(m "Nessuna versione precedente di Reasonance salvata." "No previous Reasonance version saved.")"; sleep 2; return; }
+  cv=$(cat "$RS_DIR/version" 2>/dev/null); pv=$(cat "$RS_DIR/version.prev" 2>/dev/null)
+  yesno "$(m "Torno da Reasonance ${cv:-?} a ${pv:-?}? Le finestre di Reasonance già aperte restano come sono." "Go back from Reasonance ${cv:-?} to ${pv:-?}? Reasonance windows already open stay as they are.")" || return
+  (  # under the updater's lock, so an update in another window can't run in the middle
+    flock -w 900 9 || exit 1
+    ln -f "$RS_BIN" "$RS_DIR/swap" && mv -f "$prev" "$RS_BIN" && mv -f "$RS_DIR/swap" "$prev" || exit 1
+    printf '%s\n' "$pv" > "$RS_DIR/version"; printf '%s\n' "$cv" > "$RS_DIR/version.prev"
+    date +%F > "$RS_DIR/hold"   # don't re-update today
+  ) 9>"$RS_DIR/lock" || { gum style --foreground 1 "$(m "Non ci sono riuscito: resta la versione attuale." "That didn't work: the current version stays.")"; sleep 2; return; }
+  gum style "$(m "Fatto. Domani l'aggiornamento automatico riprenderà normalmente." "Done. Tomorrow the automatic update resumes normally.")"; sleep 2
 }
 
 rollback_clis() {
@@ -284,6 +324,8 @@ status_screen() {
   gum style --bold "$(m "CLI e strumenti" "CLIs and tools")"
   local id; for id in $(selected_ids); do printf '  %-14s %s\n' "${NAME[$id]}" "$(pkg_version "${PKG[$id]}" || true)"; done
   printf '  %-14s %s\n' "gh" "$(gh --version 2>/dev/null | head -1 | awk '{print $3}')"
+  if [[ -x $RS_BIN ]]; then printf '  %-14s %s\n' "Reasonance" "$(cat "$RS_DIR/version" 2>/dev/null) ($(m "sul disco" "on the disk"))"
+  elif has_reasonance; then printf '  %-14s %s\n' "Reasonance" "$(pacman -Q reasonance-bin 2>/dev/null | awk '{print $2}' | sed 's/^[0-9]*://; s/-[0-9]*$//') ($(m "dell'immagine" "from the image"))"; fi
   echo; gum style --bold "Hardware"
   local r; r=$(glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')
   printf '  %-14s %s\n' "GPU" "${r:-$(m "non disponibile" "not available")}"
@@ -328,11 +370,13 @@ adblock_label() { if adblock_wanted; then m "Blocco pubblicità: attivo → disa
 maintenance() {
   while true; do
     header
+    local rs_back=(); [[ -x $RS_DIR/reasonance.prev ]] && rs_back=("$(m "Torna alla versione precedente di Reasonance" "Roll back Reasonance")")
     local c; c=$(gum choose --header "⚙ $(m "Manutenzione" "Maintenance")" \
-      "$(m "Aggiorna ora le CLI" "Update the CLIs now")" \
+      "$(m "Aggiorna ora CLI e Reasonance" "Update the CLIs and Reasonance now")" \
       "$(m "Installa / rimuovi CLI e strumenti" "Install / remove CLIs and tools")" \
       "$(m "Fai un login" "Log in to something")" \
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")" \
+      "${rs_back[@]}" \
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")" \
       "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")" \
       "$(adblock_label)" \
@@ -340,7 +384,10 @@ maintenance() {
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")" \
       "← $(m "Indietro" "Back")") || return
     case $c in
-      "$(m "Aggiorna ora le CLI" "Update the CLIs now")") rm -f "$STATE/last-update"; start_daily_update; finish_update; show_changes; sleep 2 ;;
+      "$(m "Aggiorna ora CLI e Reasonance" "Update the CLIs and Reasonance now")")
+        rm -f "$STATE/last-update"; start_daily_update
+        [[ -x $RS_BIN ]] && gum spin --title "$(m "Controllo se c'è un Reasonance nuovo…" "Checking for a new Reasonance…")" -- bash "$RS_UPDATE" --force
+        finish_update; show_changes; sleep 2 ;;
       "$(m "Installa / rimuovi CLI e strumenti" "Install / remove CLIs and tools")") header; change_selection ;;
       "$(m "Fai un login" "Log in to something")")
         local opts=("GitHub (gh)"); for id in $(selected_ids); do opts+=("${NAME[$id]}"); done
@@ -348,6 +395,7 @@ maintenance() {
         if [[ $p == "GitHub (gh)" ]]; then gh auth login --hostname github.com --git-protocol https --web; gh auth setup-git
         else for id in $(selected_ids); do [[ ${NAME[$id]} == "$p" ]] && (cd /workspace && eval "${LOGIN[$id]}"); done; fi ;;
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
+      "$(m "Torna alla versione precedente di Reasonance" "Roll back Reasonance")") rollback_reasonance ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
       "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")") hw_test ;;
       "$(adblock_label)")
@@ -397,11 +445,21 @@ pick_project() {  # prints the chosen directory
 set_title() { printf '\e]0;%s\a' "$*" > /dev/tty 2>/dev/null; }
 menu_title() { if [[ -n $CUR ]]; then set_title "$(basename "$CUR") — vibedrive"; else set_title "vibedrive"; fi; }
 
-# Reasonance: the window interface over the same CLIs (in the image). The terminal waits while its window is open.
+# Reasonance: the window interface over the same CLIs. On the disk (~/.local/bin, kept at the latest release by
+# reasonance-update.sh) or, until it gets there, the copy in the image. The terminal waits while its window is open.
 has_reasonance() { command -v reasonance >/dev/null 2>&1; }
 run_reasonance() {  # run_reasonance dir
   local dir=$1 t0=$SECONDS rc log="$STATE/reasonance.log"
   set_title "$(basename "$dir") · Reasonance — vibedrive"
+  if [[ -n $RS_PID ]] && kill -0 "$RS_PID" 2>/dev/null; then   # the check of this start is still running: wait for it
+    gum spin --title "$(m "Controllo se c'è un Reasonance nuovo (se sì lo scarico, circa 45 MB)…" "Checking for a new Reasonance (downloading it if so, about 45 MB)…")" -- \
+      bash -c "while kill -0 $RS_PID 2>/dev/null; do sleep 0.3; done"
+  elif [[ ! -x $RS_BIN ]]; then   # first time: bring it onto the disk (offline → the image's copy opens)
+    gum spin --title "$(m "Porto Reasonance sul disco, così da ora si aggiorna da solo (circa 45 MB, solo la prima volta)…" "Putting Reasonance on the disk, so it updates itself from now on (about 45 MB, first time only)…")" -- bash "$RS_UPDATE"
+  fi
+  RS_PID=""
+  show_changes
+  t0=$SECONDS   # after the wait above: "closed right away" counts from the launch
   gum style --faint "$(m "Reasonance è aperto in una finestra. Chiudila per tornare al menu." "Reasonance is open in a window. Close it to go back to the menu.")"
   (cd "$dir" && reasonance "$dir" >"$log" 2>&1); rc=$?
   if (( rc != 0 && SECONDS - t0 < 10 )); then
@@ -424,7 +482,7 @@ run_tool() {  # run_tool id|shell|reasonance dir
   t0=$SECONDS; local -a fl; read -ra fl <<<"${FLAGS[$t]}"
   (cd "$dir" && "${CMD[$t]}" "${fl[@]}"); rc=$?
   if (( rc != 0 && SECONDS - t0 < 10 )); then
-    echo; gum style --foreground 1 "$(m "${NAME[$t]} si è chiuso subito con un errore (vedi sopra). Prova ⚙ Manutenzione → Aggiorna ora le CLI; se non basta, segnala l'errore." "${NAME[$t]} closed right away with an error (see above). Try ⚙ Maintenance → Update the CLIs now.")"
+    echo; gum style --foreground 1 "$(m "${NAME[$t]} si è chiuso subito con un errore (vedi sopra). Prova ⚙ Manutenzione → Aggiorna ora CLI e Reasonance; se non basta, segnala l'errore." "${NAME[$t]} closed right away with an error (see above). Try ⚙ Maintenance → Update the CLIs and Reasonance now.")"
     pause
   fi
 }
@@ -453,6 +511,7 @@ adblock_apply
 no_self_update
 [[ -f $SELECTED ]] || first_run
 start_daily_update
+start_reasonance_update
 trap 'finish_update' EXIT
 
 # "vibedrive claude": start that CLI straight away (in the current project, or after picking one)

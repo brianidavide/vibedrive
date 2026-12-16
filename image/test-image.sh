@@ -31,6 +31,7 @@ check "Qt6 CMake build"      sh -c "cmake -S '$tmp' -B '$tmp/b' -G Ninja && cmak
 check "MinGW Windows build"  sh -c "echo 'int main(){return 0;}' | x86_64-w64-mingw32-gcc -x c - -o '$tmp/t.exe'"
 check "Chrome headless"      timeout 60 google-chrome-stable --headless=new --no-sandbox --disable-gpu --dump-dom 'data:text/html,<p>ok</p>'
 check "Reasonance libraries" sh -c "! ldd /usr/bin/reasonance | grep -q 'not found'"
+check "Ed25519 for updates"  sh -c "command -v b2sum flock >/dev/null && openssl genpkey -algorithm ed25519 -out '$tmp/k.pem' && echo x > '$tmp/m' && openssl pkeyutl -sign -inkey '$tmp/k.pem' -rawin -in '$tmp/m' -out '$tmp/s' && openssl pkeyutl -verify -inkey '$tmp/k.pem' -rawin -in '$tmp/m' -sigfile '$tmp/s'"
 check "Reasonance licence"   test -s /usr/share/licenses/reasonance-bin/LICENSE -a -s /usr/share/licenses/reasonance-bin/NOTICE
 check "Ad block list"        sh -c "grep -q '^0.0.0.0 doubleclick.net' /usr/share/vibedrive/adblock.hosts && jq -e '.ExtensionSettings | has(\"ddkjiahejlhfcafbddmgiahcphecmpfh\") and has(\"pkehgijcmpdhfbdbbnkijodmdjhbjlgp\")' /etc/opt/chrome/policies/managed/vibedrive-adblock.json"
 rm -rf "$tmp"

@@ -83,8 +83,9 @@ L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedr
 
 ## Come funzionano gli aggiornamenti
 
-- **Immagine:** GitHub Actions la ricostruisce ogni settimana, la prova e **la pubblica solo se il test passa**. Il launcher scarica le versioni nuove in background, e si può tornare a quella precedente. Reasonance è nell'immagine, quindi si aggiorna con questa ogni settimana, non con l'aggiornamento giornaliero delle CLI.
+- **Immagine:** GitHub Actions la ricostruisce ogni settimana, la prova e **la pubblica solo se il test passa**. Il launcher scarica le versioni nuove in background, e si può tornare a quella precedente.
 - **CLI AI:** stanno in `home/` sul disco e vibedrive le aggiorna una volta al giorno (i loro aggiornamenti automatici interni sono spenti). Se un aggiornamento rompe qualcosa, si torna indietro.
+- **Reasonance:** la prima volta che lo apri dal menu, vibedrive lo mette in `home/` sul disco (circa 45 MB). Da lì, a ogni avvio del menu, guarda su GitHub se c'è una versione nuova. La installa solo se la firma corrisponde alla chiave di Reasonance e se l'immagine ha le librerie che le servono. Da ⚙ Manutenzione si torna alla versione precedente, e l'aggiornamento automatico si ferma fino al giorno dopo. Finché non è sul disco, si apre la copia dell'immagine.
 - **Launcher e script sul disco:** hanno un numero di versione in [`VERSION`](VERSION) (`AAAA.MM.GG.N`, vedi [CHANGELOG.md](CHANGELOG.md)). Quando su GitHub c'è una versione più alta, il launcher chiede prima di aggiornarsi e tiene la precedente in `vibedrive/previous/`.
 
 ## Link e pubblicità

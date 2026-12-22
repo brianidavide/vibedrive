@@ -129,7 +129,9 @@ fi
 
 # ─────────────── 4. disk space ───────────────
 FREE_G=$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)
-if (( FREE_G < 20 )); then row "⚠️ " "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi: quasi pieno!" "free: almost full!")"
+SIZE_G=$(df -BG --output=size "$ROOT" | tail -1 | tr -dc 0-9)
+LOW_G=$(( SIZE_G / 10 )); (( LOW_G < 20 )) && LOW_G=20      # warn below 10% free (at least 20 GB)
+if (( FREE_G < LOW_G )); then row "⚠️ " "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi: quasi pieno! ⚙ Manutenzione → Libera spazio" "free: almost full! ⚙ Maintenance → Free up disk space")"
 else row "✅" "$(m "Spazio su disco" "Disk space")" "$FREE_G GB $(m "liberi" "free")"; fi
 
 # ─────────────── 4b. memory cap of the container ───────────────

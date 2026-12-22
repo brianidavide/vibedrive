@@ -91,6 +91,7 @@ The list of installable CLIs is in [`vibedrive/container/catalog.tsv`](vibedrive
 ## Links and ads
 
 - **Links** opened from inside the container (logins, `gh`, …) are printed in the terminal: Ctrl+click opens them in the PC's own browser, where you're already logged in.
+- **Disk space:** ⚙ Maintenance → Free up disk space lists what can go without losing anything (build caches, download caches, worktrees already on GitHub), shows how much it frees and asks before removing. It never touches screenshots, tests, videos or conversations.
 - **Ads** are blocked in two ways: uBlock Origin Lite and EFF Privacy Badger come preinstalled in the container's Chrome. A list of about 80,000 ad and tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) is blocked for every program in the container, including headless browsers and scrapers. Turn it off from ⚙ Maintenance when you need to test your own site's analytics or ads.
 
 ## Security notes

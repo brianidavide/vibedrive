@@ -378,6 +378,7 @@ maintenance() {
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")" \
       "${rs_back[@]}" \
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")" \
+      "$(m "Libera spazio sul disco" "Free up disk space")" \
       "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")" \
       "$(adblock_label)" \
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")" \
@@ -397,6 +398,7 @@ maintenance() {
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
       "$(m "Torna alla versione precedente di Reasonance" "Roll back Reasonance")") rollback_reasonance ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
+      "$(m "Libera spazio sul disco" "Free up disk space")") header; bash "$VD/container/spazio.sh"; pause ;;
       "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")") hw_test ;;
       "$(adblock_label)")
         if adblock_wanted; then echo off > "$STATE/adblock"; else rm -f "$STATE/adblock"; fi

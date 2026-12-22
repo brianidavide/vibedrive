@@ -91,6 +91,7 @@ L'elenco delle CLI installabili è in [`vibedrive/container/catalog.tsv`](vibedr
 ## Link e pubblicità
 
 - **I link** aperti dal container (login, `gh`…) vengono scritti nel terminale: con Ctrl+clic si aprono nel browser del PC, dove si è già collegati.
+- **Spazio sul disco:** ⚙ Manutenzione → Libera spazio elenca quello che si può togliere senza perdere niente (cache di build, cache di download, worktree già su GitHub), dice quanto libera e chiede prima di togliere. Non tocca mai screenshot, prove, video o conversazioni.
 - **La pubblicità** è bloccata in due modi: nel Chrome del container ci sono già uBlock Origin Lite e Privacy Badger della EFF. Una lista di circa 80.000 domini di pubblicità e tracciamento ([StevenBlack/hosts](https://github.com/StevenBlack/hosts)) è bloccata per tutti i programmi del container, compresi browser headless e scraper. Si spegne da ⚙ Manutenzione per provare analytics o annunci di un sito.
 
 ## Sicurezza

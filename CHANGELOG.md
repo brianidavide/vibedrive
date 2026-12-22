@@ -8,6 +8,18 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.22.1
+
+- **⚙ Maintenance → Free up disk space**: lists what can go without losing anything and how much space it
+  frees, then asks. Only three things: build folders marked as a cache (a `CACHEDIR.TAG` inside, like Rust's
+  `target/`) untouched for 14 days; the npm, pip, uv and go download caches, cleaned with each tool's own command;
+  git worktrees with nothing unsaved, whose last commit is on GitHub, untouched for 7 days and not open in any
+  session. A worktree locked by a Claude Code session whose process is gone counts as free; a lock set by a person
+  is respected. Screenshots, videos, tests, conversations and files git doesn't know are never touched: whether
+  they still matter is up to each project. Everything removed is written to `~/.local/state/vibedrive/spazio.log`.
+- **Disk space warning** at start now fires below 10% free (at least 20 GB) instead of below 20 GB: on a 1 TB disk
+  20 GB is too late.
+
 ## 2026.12.16.1
 
 - **Reasonance updates at every start**: until now it came only with the image, so a new

@@ -8,6 +8,23 @@ and a GitHub release, created automatically when `VERSION` changes on `main`.
 The container image is versioned separately: it is rebuilt every week and tagged with its build date
 on GHCR (`ghcr.io/brianidavide/vibedrive:YYYYMMDD`, plus `:latest`).
 
+## 2026.12.22.2
+
+- **Privacy defaults**: at every start of the menu vibedrive turns off what the AI CLIs send besides the
+  conversation, wherever the user hasn't set it: Claude Code telemetry, error reports, `/feedback` and surveys;
+  Codex analytics and `/feedback` uploads; Gemini and Qwen usage statistics; OpenCode session sharing. A value the
+  user set is left as it is. Codex's `config.toml` is edited key by key (`toml-set.py`): the file changes only if it
+  still parses afterwards.
+- **claude.ai connectors and artifacts, ChatGPT apps: off by default**, with a switch in ⚙ Maintenance. On, every
+  session could read the account's mail and documents or publish pages to claude.ai without being asked.
+- **Training reminder at login**: model training is a setting of the online account that no file can change, so
+  after logging in to Claude Code or Codex the menu says where to switch it off.
+- **Standing instructions**: where a CLI has no personal instructions file yet (`~/.claude/CLAUDE.md`,
+  `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.qwen/QWEN.md`, `~/.config/opencode/AGENTS.md`,
+  `~/.config/lumo-cli/LUMO.md`), vibedrive writes one: disagree before acting when there is a reason, say what was
+  verified, don't act human, publish nothing unless asked. An existing file is never touched.
+- **Lumo CLI** is preselected at first start, next to Claude Code and Codex.
+
 ## 2026.12.22.1
 
 - **⚙ Maintenance → Free up disk space**: lists what can go without losing anything and how much space it

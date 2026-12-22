@@ -97,7 +97,7 @@ pick_from() {  # pick_from "question" id... → multi-select, prints the chosen 
     label=$(col "${NAME[$id]}" 12 "${DESC[$id]}"); label=${label//,/ }; label=${label//|/ }
     opts+=("$label|$id")
     if [[ -f $SELECTED ]]; then grep -qx "$id" "$SELECTED" && pre+=("$label")
-    else [[ $id == claude || $id == codex ]] && pre+=("$label"); fi
+    else [[ $id == claude || $id == codex || $id == lumo ]] && pre+=("$label"); fi
   done
   # gum 2.x ignores SPACE in multi-select (it toggles with TAB or X), so the help names those keys
   gum choose --no-limit --no-show-help --height 15 --label-delimiter "|" \
@@ -156,6 +156,7 @@ do_logins() {  # do_logins id...
     if yesno "$(m "Collegare adesso ${NAME[$id]} al tuo account? (si fa una volta sola: il login resta sul disco)" "Connect ${NAME[$id]} to your account now? (only once: the login stays on the disk)")"; then
       echo; gum style --faint "$(m "Segui le istruzioni a schermo (spesso si apre il browser). Quando hai finito esci con /exit o Ctrl+C e torni qui." "Follow the instructions on screen (often a browser opens). When done, leave with /exit or Ctrl+C to come back here.")"
       (cd /workspace && eval "${LOGIN[$id]}")
+      training_reminder "$id"
     fi
   done
 }
@@ -381,6 +382,7 @@ maintenance() {
       "$(m "Libera spazio sul disco" "Free up disk space")" \
       "$(m "Prova hardware: audio, microfono, schermo, GPU" "Hardware test: audio, microphone, screen, GPU")" \
       "$(adblock_label)" \
+      "$(cloud_links_label)" \
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")" \
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")" \
       "← $(m "Indietro" "Back")") || return
@@ -394,7 +396,7 @@ maintenance() {
         local opts=("GitHub (gh)"); for id in $(selected_ids); do opts+=("${NAME[$id]}"); done
         local p; p=$(gum choose "${opts[@]}") || continue
         if [[ $p == "GitHub (gh)" ]]; then gh auth login --hostname github.com --git-protocol https --web; gh auth setup-git
-        else for id in $(selected_ids); do [[ ${NAME[$id]} == "$p" ]] && (cd /workspace && eval "${LOGIN[$id]}"); done; fi ;;
+        else for id in $(selected_ids); do [[ ${NAME[$id]} == "$p" ]] && { (cd /workspace && eval "${LOGIN[$id]}"); training_reminder "$id"; pause; }; done; fi ;;
       "$(m "Torna alle versioni precedenti delle CLI" "Roll back the CLIs")") rollback_clis ;;
       "$(m "Torna alla versione precedente di Reasonance" "Roll back Reasonance")") rollback_reasonance ;;
       "$(m "Stato: versioni, hardware, spazio" "Status: versions, hardware, space")") status_screen ;;
@@ -404,6 +406,10 @@ maintenance() {
         if adblock_wanted; then echo off > "$STATE/adblock"; else rm -f "$STATE/adblock"; fi
         adblock_apply
         gum style "$(adblock_wanted && m "Blocco pubblicità attivato." "Ad blocking on." || m "Blocco pubblicità disattivato (utile per provare analytics o annunci del tuo sito)." "Ad blocking off (useful to test your site's analytics or ads).")"; sleep 2 ;;
+      "$(cloud_links_label)")
+        if cloud_links_wanted; then rm -f "$STATE/cloud-links"; else echo on > "$STATE/cloud-links"; fi
+        privacy_apply
+        gum style "$(cloud_links_wanted && m "Accesi: Claude Code vede i connettori del tuo account claude.ai e può pubblicare artifact; Codex vede le app di ChatGPT. Vale dalle prossime sessioni." "On: Claude Code sees your claude.ai connectors and can publish artifacts; Codex sees your ChatGPT apps. From the next sessions." || m "Spenti: nessuna sessione legge posta o documenti del tuo account né pubblica pagine sul sito. Vale dalle prossime sessioni." "Off: no session reads your account's mail or documents or publishes pages to the website. From the next sessions.")"; sleep 3 ;;
       "$(m "Torna all'immagine precedente (riavvia)" "Roll back the image (restarts)")")
         yesno "$(m "Chiudo vibedrive e torno all'immagine precedente?" "Close vibedrive and roll back the image?")" && { finish_update; exit 20; } ;;
       "$(m "Rimuovi vibedrive da questo PC" "Remove vibedrive from this PC")")
@@ -504,6 +510,48 @@ no_self_update() {
   json_set "$HOME/.qwen/settings.json" '.general.enableAutoUpdate = false'
 }
 
+# ── privacy: what the CLIs send besides the conversation, and the claude.ai / ChatGPT links ──
+# Usage statistics, error reports, /feedback uploads and surveys go off where the user hasn't set them (a value
+# the user set stays). claude.ai connectors and artifacts and ChatGPT apps follow the ⚙ Maintenance switch,
+# off by default: on, any session could read mail or publish pages to the account without being asked.
+# Model training is a setting of the online account: vibedrive can't change it, it reminds it at login.
+cloud_links_wanted() { [[ $(cat "$STATE/cloud-links" 2>/dev/null) == on ]]; }
+toml_set() { python3 -I "$VD/container/toml-set.py" "$@"; }
+privacy_apply() {
+  local cs="$HOME/.claude/settings.json" cx="$HOME/.codex/config.toml"
+  json_set "$cs" '.env.DISABLE_TELEMETRY //= "1" | .env.DISABLE_ERROR_REPORTING //= "1" | .env.DISABLE_FEEDBACK_COMMAND //= "1" | .env.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY //= "1"'
+  mkdir -p "$HOME/.codex"; touch "$cx"
+  toml_set "$cx" analytics enabled false --if-missing
+  toml_set "$cx" feedback enabled false --if-missing
+  json_set "$HOME/.gemini/settings.json" '.privacy.usageStatisticsEnabled //= false'
+  json_set "$HOME/.qwen/settings.json" '.privacy.usageStatisticsEnabled //= false'
+  [[ -d $HOME/.config/opencode ]] && for f in "$HOME"/.config/opencode/opencode.json{,c}; do
+    [[ -f $f ]] && json_set "$f" '.share //= "disabled"'; done   # .jsonc with comments isn't plain JSON: left alone
+  if cloud_links_wanted; then
+    json_set "$cs" 'del(.disableClaudeAiConnectors) | del(.enableArtifact)'
+    toml_set "$cx" features apps true; toml_set "$cx" apps._default enabled true
+  else
+    json_set "$cs" '.disableClaudeAiConnectors = true | .enableArtifact = false'
+    toml_set "$cx" features apps false; toml_set "$cx" apps._default enabled false
+  fi
+}
+cloud_links_label() { if cloud_links_wanted; then m "Connettori claude.ai e app ChatGPT: accesi → spegni" "claude.ai connectors and ChatGPT apps: on → turn off"; else m "Connettori claude.ai e app ChatGPT: spenti → accendi" "claude.ai connectors and ChatGPT apps: off → turn on"; fi; }
+# Standing instructions (no flattery, say what was verified, nothing published unless asked), written only
+# where the user has none: an existing file is never touched.
+instructions_apply() {
+  local f; for f in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.gemini/GEMINI.md" "$HOME/.qwen/QWEN.md"                     "$HOME/.config/opencode/AGENTS.md" "$HOME/.config/lumo-cli/LUMO.md"; do
+    [[ -d $(dirname "$f") && ! -e $f ]] && cp "$VD/container/defaults/working-with-me.md" "$f"
+  done
+}
+training_reminder() {  # training_reminder id: where to switch off model training for that account
+  local where=""
+  case $1 in
+    claude) where="claude.ai → Settings → Privacy → \"Help improve our AI models\"" ;;
+    codex)  where="chatgpt.com → Settings → Data controls → \"Improve the model for everyone\"" ;;
+  esac
+  [[ -n $where ]] && gum style --foreground 3 "$(m "Privacy: con un account personale ${NAME[$1]} può usare le tue conversazioni (codice compreso) per addestrare i modelli. Si spegne dal sito, non da qui: $where." "Privacy: with a personal account ${NAME[$1]} may use your conversations (code included) to train models. Switch it off on the website, not here: $where.")"
+}
+
 resolve_cli() {  # resolve_cli name → id (by id or command name)
   local id; for id in "${IDS[@]}"; do [[ $1 == "$id" || $1 == "${CMD[$id]}" ]] && { echo "$id"; return; }; done
 }
@@ -511,6 +559,8 @@ resolve_cli() {  # resolve_cli name → id (by id or command name)
 # ── main ──
 adblock_apply
 no_self_update
+privacy_apply
+instructions_apply
 [[ -f $SELECTED ]] || first_run
 start_daily_update
 start_reasonance_update
